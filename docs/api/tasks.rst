@@ -265,6 +265,7 @@ Available Tasks
     EEGBCI Tasks <tasks/pyhealth.tasks.eegbci>
     AHEPA Dementia Classification <tasks/pyhealth.tasks.DementiaClassificationAHEPA>
     Sleep Apnea Detection (NCH, CHAT) <tasks/pyhealth.tasks.SleepApneaDetection>
+    Sleep Apnea Ablations <tasks/pyhealth.tasks.sleep_apnea_ablations>
     BCI Competition IV 2a Motor Imagery <tasks/pyhealth.tasks.BCIIV2aMotorImageryClassification>
     BCI Competition IV 2a Left vs Right Hand <tasks/pyhealth.tasks.BCIIV2aLeftRightImagery>
     PTB-XL Tasks <tasks/pyhealth.tasks.ptbxl>

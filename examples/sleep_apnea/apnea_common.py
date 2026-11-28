@@ -1,0 +1,287 @@
+"""Shared setup for the sleep apnea training, evaluation and ablation scripts.
+
+``train_eval.py`` writes a ``run.json`` with everything needed to rebuild a
+run (dataset, task settings, split, model), and ``run_ablations.py`` reads it
+back, so both scripts see the same patients in the same split.
+"""
+
+import importlib
+import json
+import math
+import zlib
+from collections.abc import Iterator, Sequence
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+
+from pyhealth.datasets import (
+    CHATDataset,
+    NCHSleepDataset,
+    get_dataloader,
+    split_by_patient,
+)
+from pyhealth.metrics import binary_metrics_fn
+from pyhealth.tasks import SleepApneaDetection
+from pyhealth.tasks.sleep_apnea_ablations import (
+    AddNoise,
+    ComposeAblations,
+    DropModalities,
+    MaskSegments,
+    PermuteTime,
+    SignalAblation,
+)
+from pyhealth.trainer import Trainer
+
+DATASETS = {"chat": CHATDataset, "nch": NCHSleepDataset}
+
+# Default data: the mock studies of make_mock_apnea_data.py --out .../tiny.
+MOCK_ROOT = Path("examples/sleep_apnea/tiny/raw")
+
+# The paper reports F1 and AUROC; the rest help read imbalanced test sets.
+METRICS = ("roc_auc", "pr_auc", "f1", "accuracy", "balanced_accuracy")
+
+
+@dataclass
+class RunConfig:
+    """Everything needed to rebuild a run's data split and model.
+
+    Attributes:
+        dataset: ``"chat"`` or ``"nch"``.
+        root: Root folder of the dataset download.
+        modalities: Task modalities, a subset of
+            ``("eog", "eeg", "resp", "spo2", "co2", "ecg")``.
+        sampling_rate: Task output rate in Hz.
+        window_seconds: Task window length in seconds.
+        min_ahi: Leave out studies with a lower apnea-hypopnea index.
+        fill_missing: Fill missing modalities with zeros instead of
+            skipping the study.
+        split: Train, validation and test shares of the patients.
+        seed: Seed of the patient split and of training.
+        model: Model class as ``"module:ClassName"``.
+        model_kwargs: Keyword arguments of the model, besides the dataset.
+        batch_size: Batch size of every loader.
+        train_ablation: Ablation specs applied to training batches, if any.
+    """
+
+    dataset: str = "chat"
+    root: str = str(MOCK_ROOT / "chat")
+    modalities: list[str] = field(
+        default_factory=lambda: ["eog", "eeg", "resp", "spo2", "co2", "ecg"]
+    )
+    sampling_rate: float = 64.0
+    window_seconds: int = 30
+    min_ahi: float | None = None
+    fill_missing: bool = False
+    split: list[float] = field(default_factory=lambda: [0.6, 0.2, 0.2])
+    seed: int = 598
+    model: str = "pyhealth.models:SparcNet"
+    model_kwargs: dict[str, Any] = field(default_factory=dict)
+    batch_size: int = 64
+    train_ablation: list[str] = field(default_factory=list)
+
+    def save(self, path: Path) -> None:
+        """Write the config as JSON to ``path``."""
+        path.write_text(json.dumps(asdict(self), indent=2) + "\n")
+
+    @classmethod
+    def load(cls, path: Path) -> "RunConfig":
+        """Read a config written by :meth:`save`."""
+        return cls(**json.loads(path.read_text()))
+
+    def task(self) -> SleepApneaDetection:
+        """The task with this run's settings."""
+        return SleepApneaDetection(
+            modalities=self.modalities,
+            sampling_rate=self.sampling_rate,
+            window_seconds=self.window_seconds,
+            min_ahi=self.min_ahi,
+            fill_missing=self.fill_missing,
+        )
+
+
+def load_splits(config: RunConfig) -> tuple[SleepApneaDetection, Any, Any, Any]:
+    """Build the window samples and split them by patient.
+
+    Studies of one patient are related (CHAT follow-ups, NCH repeat
+    studies), so whole patients go to one part.
+
+    Args:
+        config: The run's settings.
+
+    Returns:
+        The task and the train, validation and test sample datasets.
+
+    Raises:
+        ValueError: If the dataset name is unknown or a part has no samples.
+    """
+    if config.dataset not in DATASETS:
+        raise ValueError(f"dataset must be one of {sorted(DATASETS)}.")
+    task = config.task()
+    base = DATASETS[config.dataset](root=config.root)
+    samples = base.set_task(task)
+    parts = split_by_patient(samples, config.split, seed=config.seed)
+    for name, part in zip(("train", "validation", "test"), parts):
+        if len(part) == 0:
+            raise ValueError(
+                f"The {name} part has no samples; use more patients or other "
+                f"split shares than {config.split}."
+            )
+    return task, *parts
+
+
+def build_model(config: RunConfig, dataset: Any) -> torch.nn.Module:
+    """Instantiate ``config.model`` on ``dataset``.
+
+    Args:
+        config: The run's settings; ``model`` is ``"module:ClassName"``.
+        dataset: A sample dataset, passed as the model's ``dataset``.
+
+    Returns:
+        The model.
+    """
+    module_name, _, class_name = config.model.partition(":")
+    if not class_name:
+        raise ValueError(f"model must be 'module:ClassName', got {config.model!r}.")
+    model_class = getattr(importlib.import_module(module_name), class_name)
+    return model_class(dataset=dataset, **config.model_kwargs)
+
+
+class AblatedLoader:
+    """A data loader whose batches have an ablation applied to ``signal``.
+
+    Each pass draws from one generator seeded at creation, so iterating a
+    fresh ``AblatedLoader`` over an unshuffled loader gives the same
+    corrupted batches every time.
+
+    Args:
+        loader: The loader to wrap.
+        ablation: Callable ``(signal, generator) -> signal``, e.g. one from
+            :mod:`pyhealth.tasks.sleep_apnea_ablations`, or None for none.
+        seed: Seed of the ablation's random generator.
+    """
+
+    def __init__(self, loader: Any, ablation: Any | None, seed: int = 0) -> None:
+        self.loader = loader
+        self.ablation = ablation
+        self.generator = torch.Generator().manual_seed(seed)
+
+    def __len__(self) -> int:
+        return len(self.loader)
+
+    def __getattr__(self, name: str) -> Any:
+        # Everything else (batch_size, dataset, ...) comes from the loader.
+        if name == "loader":
+            raise AttributeError(name)
+        return getattr(self.loader, name)
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        for batch in self.loader:
+            if self.ablation is not None:
+                batch = dict(batch)
+                batch["signal"] = self.ablation(batch["signal"], self.generator)
+            yield batch
+
+
+def make_loader(dataset: Any, config: RunConfig, shuffle: bool = False) -> Any:
+    """A PyHealth data loader with the run's batch size and seed."""
+    return get_dataloader(
+        dataset, batch_size=config.batch_size, shuffle=shuffle, seed=config.seed
+    )
+
+
+def evaluate(trainer: Trainer, loader: Any) -> dict[str, float]:
+    """Score a model on a loader, tolerating a test set with one class.
+
+    AUROC and AUPRC are undefined when the test windows are all one class,
+    which happens on small mock splits; they are reported as NaN instead of
+    stopping the run.
+
+    Args:
+        trainer: A trainer holding the model.
+        loader: The loader to score, possibly an :class:`AblatedLoader`.
+
+    Returns:
+        The metrics in :data:`METRICS`, plus ``loss``, ``n_windows`` and
+        ``positive_rate``.
+    """
+    y_true, y_prob, loss = trainer.inference(loader)
+    y_true = np.asarray(y_true).ravel()
+    y_prob = np.asarray(y_prob).ravel()
+    has_both = len(np.unique(y_true)) == 2
+    names = [m for m in METRICS if has_both or m not in ("roc_auc", "pr_auc")]
+    scores = binary_metrics_fn(y_true, y_prob, metrics=names)
+    scores = {name: float(scores.get(name, math.nan)) for name in METRICS}
+    scores["loss"] = float(loss)
+    scores["positive_rate"] = float(y_true.mean()) if len(y_true) else math.nan
+    scores["n_windows"] = len(y_true)
+    return scores
+
+
+ABLATION_SPEC_HELP = (
+    "kind:modalities[:value], modalities joined with '+'. Kinds: "
+    "drop:eeg+eog (fill with zeros), mask:spo2+ecg:0.25 (blank 25% of 1 s "
+    "segments), noise:resp:0 (Gaussian noise at 0 dB SNR), permute:spo2[:5] "
+    "(shuffle segments of 5 s, default 1 s in time)."
+)
+
+
+def parse_ablation(spec: str, task: SleepApneaDetection) -> SignalAblation:
+    """Build an ablation from a spec such as ``"mask:spo2+ecg:0.25"``.
+
+    Args:
+        spec: ``kind:modalities[:value]``; see :data:`ABLATION_SPEC_HELP`.
+        task: The task whose windows are corrupted.
+
+    Returns:
+        The ablation.
+
+    Raises:
+        ValueError: If the spec is malformed or its kind is unknown.
+    """
+    kind, _, rest = spec.partition(":")
+    modalities, _, value = rest.partition(":")
+    names = [m for m in modalities.split("+") if m]
+    try:
+        if kind == "drop" and not value:
+            return DropModalities(task, names)
+        if kind == "mask" and value:
+            return MaskSegments(task, names, missing_ratio=float(value))
+        if kind == "noise" and value:
+            return AddNoise(task, names, snr_db=float(value))
+        if kind == "permute":
+            return PermuteTime(task, names, segment_seconds=float(value or 1.0))
+    except ValueError as err:
+        raise ValueError(f"Bad ablation {spec!r}: {err}") from err
+    raise ValueError(f"Bad ablation {spec!r}; expected {ABLATION_SPEC_HELP}")
+
+
+def parse_ablations(
+    specs: Sequence[str], task: SleepApneaDetection
+) -> ComposeAblations | None:
+    """Compose the ablations of several specs, or None for none."""
+    if not specs:
+        return None
+    return ComposeAblations([parse_ablation(s, task) for s in specs])
+
+
+def stable_seed(*parts: Any) -> int:
+    """A seed that depends only on ``parts``, stable across runs and machines."""
+    return zlib.crc32("|".join(map(str, parts)).encode())
+
+
+def format_table(rows: Sequence[dict[str, Any]], columns: Sequence[str]) -> str:
+    """Render rows as a plain-text table, numbers to three decimals."""
+
+    def cell(value: Any) -> str:
+        if isinstance(value, float):
+            return "nan" if math.isnan(value) else f"{value:.3f}"
+        return str(value)
+
+    table = [list(columns)] + [[cell(row.get(c, "")) for c in columns] for row in rows]
+    widths = [max(len(r[i]) for r in table) for i in range(len(columns))]
+    lines = ["  ".join(v.ljust(w) for v, w in zip(r, widths)) for r in table]
+    lines.insert(1, "  ".join("-" * w for w in widths))
+    return "\n".join(lines)

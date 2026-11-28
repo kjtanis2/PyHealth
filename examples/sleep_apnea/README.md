@@ -55,6 +55,7 @@ if __name__ == "__main__":  # needed on Windows: PyHealth starts worker processe
 Window counts, labels and event seconds from `SleepApneaDetection` were checked against a port
 of the original `preprocessing.py` on this data and agree for every study.
 
+
 ## ApneaTransformer quickstart
 
 From the repository root, install this checkout with Python 3.12 or 3.13.
@@ -88,3 +89,33 @@ python -m examples.sleep_apnea.overfit_apnea_transformer --num-channels 3 --seed
 
 The demonstrations evaluate on the same windows used for training to check
 that the model can fit the synthetic signal.
+
+## Training and ablations
+
+`train_eval.py` trains a model and scores it on the test patients; `run_ablations.py` then scores
+the same model on corrupted test windows (see `pyhealth.tasks.sleep_apnea_ablations`). Both default
+to the `tiny/` mock CHAT data and are run from the repo root:
+
+```
+python examples/sleep_apnea/train_eval.py --out examples/sleep_apnea/runs/chat_all
+python examples/sleep_apnea/run_ablations.py --run examples/sleep_apnea/runs/chat_all
+```
+
+- The split is by patient. The run folder's `run.json` records the dataset, task settings, split
+  seed and model, so `run_ablations.py` rebuilds exactly the same test patients.
+- The model is given as `--model module:ClassName` (with `--model-kwargs` as JSON). The default,
+  `pyhealth.models:SparcNet`, is a stand-in until the transformer of Fayyaz et al. is added.
+- `--train-ablation SPEC` (repeatable) corrupts training batches too, e.g.
+  `--train-ablation mask:spo2+ecg:0.2` to train for wearable dropouts.
+- The default ablation grid drops each modality, keeps only SpO2 and ECG (`wearable`), blanks
+  10/25/50% of SpO2 and ECG, adds noise to each modality at 10/0/-10 dB SNR, and shuffles each
+  modality in time. `--condition` replaces it, with specs joined by `;` to combine them, e.g.
+  `--condition "drop:eeg+eog;noise:spo2:0"`.
+- Corruption is seeded by condition and repeat, so reruns reproduce the same numbers. Random
+  conditions are repeated `--repeats` times (default 3); `ablations_summary.csv` has the mean,
+  the spread, and the change from clean for each.
+- Numbers on the mock data only show that the pipeline runs: with 8 patients the test part has
+  about 20 windows, and the validation part can have a single class, in which case AUROC is
+  undefined and the last epoch's weights are kept.
+- Signals are not normalized here: channels keep their units (µV, %, seconds), so the model
+  should normalize its input.
