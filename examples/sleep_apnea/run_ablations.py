@@ -1,4 +1,4 @@
-"""Evaluate a trained sleep apnea model on corrupted test windows.
+r"""Evaluate a trained sleep apnea model on corrupted test windows.
 
 Reads a run folder written by ``train_eval.py``, rebuilds the same test
 patients and model, and scores the model once per ablation condition. The
@@ -20,11 +20,14 @@ Writes ``ablations_raw.csv`` (one row per condition and repeat) and
 ``ablations_summary.csv`` (mean over repeats, with the change from clean)
 to the run folder, and prints the summary.
 
-Examples, from the repo root:
+Examples, from the repo root, for a run in examples/sleep_apnea/runs/chat_all:
 
-    python examples/sleep_apnea/run_ablations.py --run examples/sleep_apnea/runs/chat_all
-    python examples/sleep_apnea/run_ablations.py --run examples/sleep_apnea/runs/chat_all --repeats 5
-    python examples/sleep_apnea/run_ablations.py --run examples/sleep_apnea/runs/chat_all \\
+    python examples/sleep_apnea/run_ablations.py \
+        --run examples/sleep_apnea/runs/chat_all
+    python examples/sleep_apnea/run_ablations.py \
+        --run examples/sleep_apnea/runs/chat_all --repeats 5
+    python examples/sleep_apnea/run_ablations.py \
+        --run examples/sleep_apnea/runs/chat_all \
         --condition drop:eeg+eog+co2 --condition "drop:eeg;noise:spo2:0"
 """
 
@@ -131,6 +134,11 @@ def write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def parse_args() -> argparse.Namespace:
+    """Read the command-line options.
+
+    Returns:
+        The parsed options.
+    """
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument(
         "--run", type=Path, required=True, help="Run folder written by train_eval.py."
@@ -161,6 +169,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    """Score the run's model on every condition and write the CSV files."""
     args = parse_args()
     if args.repeats < 1:
         raise SystemExit("--repeats must be at least 1.")

@@ -9,17 +9,19 @@ import importlib
 import json
 import math
 import zlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
+from torch.utils.data import DataLoader
 
 from pyhealth.datasets import (
     CHATDataset,
     NCHSleepDataset,
+    SampleDataset,
     get_dataloader,
     split_by_patient,
 )
@@ -36,6 +38,9 @@ from pyhealth.tasks.sleep_apnea_ablations import (
 from pyhealth.trainer import Trainer
 
 DATASETS = {"chat": CHATDataset, "nch": NCHSleepDataset}
+
+# An ablation: (signal, generator) -> corrupted signal.
+Ablation = Callable[[torch.Tensor, torch.Generator | None], torch.Tensor]
 
 # Default data: the mock studies of make_mock_apnea_data.py --out .../tiny.
 MOCK_ROOT = Path("examples/sleep_apnea/tiny/raw")
@@ -102,7 +107,9 @@ class RunConfig:
         )
 
 
-def load_splits(config: RunConfig) -> tuple[SleepApneaDetection, Any, Any, Any]:
+def load_splits(
+    config: RunConfig,
+) -> tuple[SleepApneaDetection, SampleDataset, SampleDataset, SampleDataset]:
     """Build the window samples and split them by patient.
 
     Studies of one patient are related (CHAT follow-ups, NCH repeat
@@ -132,7 +139,7 @@ def load_splits(config: RunConfig) -> tuple[SleepApneaDetection, Any, Any, Any]:
     return task, *parts
 
 
-def build_model(config: RunConfig, dataset: Any) -> torch.nn.Module:
+def build_model(config: RunConfig, dataset: SampleDataset) -> torch.nn.Module:
     """Instantiate ``config.model`` on ``dataset``.
 
     Args:
@@ -163,21 +170,25 @@ class AblatedLoader:
         seed: Seed of the ablation's random generator.
     """
 
-    def __init__(self, loader: Any, ablation: Any | None, seed: int = 0) -> None:
+    def __init__(
+        self, loader: DataLoader, ablation: Ablation | None, seed: int = 0
+    ) -> None:
         self.loader = loader
         self.ablation = ablation
         self.generator = torch.Generator().manual_seed(seed)
 
     def __len__(self) -> int:
+        """Number of batches, as in the wrapped loader."""
         return len(self.loader)
 
     def __getattr__(self, name: str) -> Any:
-        # Everything else (batch_size, dataset, ...) comes from the loader.
+        """Other attributes (``batch_size``, ``dataset``...) of the loader."""
         if name == "loader":
             raise AttributeError(name)
         return getattr(self.loader, name)
 
     def __iter__(self) -> Iterator[dict[str, Any]]:
+        """Yield the loader's batches with the ablation applied to ``signal``."""
         for batch in self.loader:
             if self.ablation is not None:
                 batch = dict(batch)
@@ -185,14 +196,16 @@ class AblatedLoader:
             yield batch
 
 
-def make_loader(dataset: Any, config: RunConfig, shuffle: bool = False) -> Any:
+def make_loader(
+    dataset: SampleDataset, config: RunConfig, shuffle: bool = False
+) -> DataLoader:
     """A PyHealth data loader with the run's batch size and seed."""
     return get_dataloader(
         dataset, batch_size=config.batch_size, shuffle=shuffle, seed=config.seed
     )
 
 
-def evaluate(trainer: Trainer, loader: Any) -> dict[str, float]:
+def evaluate(trainer: Trainer, loader: DataLoader | AblatedLoader) -> dict[str, float]:
     """Score a model on a loader, tolerating a test set with one class.
 
     AUROC and AUPRC are undefined when the test windows are all one class,
@@ -267,7 +280,7 @@ def parse_ablations(
     return ComposeAblations([parse_ablation(s, task) for s in specs])
 
 
-def stable_seed(*parts: Any) -> int:
+def stable_seed(*parts: object) -> int:
     """A seed that depends only on ``parts``, stable across runs and machines."""
     return zlib.crc32("|".join(map(str, parts)).encode())
 
@@ -275,7 +288,7 @@ def stable_seed(*parts: Any) -> int:
 def format_table(rows: Sequence[dict[str, Any]], columns: Sequence[str]) -> str:
     """Render rows as a plain-text table, numbers to three decimals."""
 
-    def cell(value: Any) -> str:
+    def cell(value: object) -> str:
         if isinstance(value, float):
             return "nan" if math.isnan(value) else f"{value:.3f}"
         return str(value)

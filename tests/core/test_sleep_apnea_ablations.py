@@ -30,22 +30,25 @@ def make_batch(n: int = 6) -> torch.Tensor:
 
 
 def seeded(seed: int = 0) -> torch.Generator:
+    """A CPU generator with a fixed seed."""
     return torch.Generator().manual_seed(seed)
 
 
 class TestValidation(unittest.TestCase):
-    def test_rejects_modalities_the_task_does_not_output(self):
+    """Bad modalities, shapes and parameters are rejected."""
+
+    def test_rejects_modalities_the_task_does_not_output(self) -> None:
         for bad in ([], ["eeg"], ["spo2", "spo2"], ["oxygen"]):
             with self.subTest(modalities=bad), self.assertRaises(ValueError):
                 DropModalities(TASK, bad)
 
-    def test_rejects_wrong_signal_shape(self):
+    def test_rejects_wrong_signal_shape(self) -> None:
         drop = DropModalities(TASK, ["spo2"])
         for shape in ((N_TIMES,), (3, N_TIMES), (2, 5, N_TIMES), (1, 2, 4, N_TIMES)):
             with self.subTest(shape=shape), self.assertRaises(ValueError):
                 drop(torch.zeros(shape))
 
-    def test_rejects_bad_parameters(self):
+    def test_rejects_bad_parameters(self) -> None:
         with self.assertRaises(ValueError):
             MaskSegments(TASK, ["spo2"], missing_ratio=1.5)
         with self.assertRaises(ValueError):
@@ -53,13 +56,15 @@ class TestValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             AddNoise(TASK, ["spo2"], snr_db=float("nan"))
 
-    def test_rejects_segments_that_do_not_divide_the_window(self):
+    def test_rejects_segments_that_do_not_divide_the_window(self) -> None:
         permute = PermuteTime(TASK, ["spo2"], segment_seconds=3.0)
         with self.assertRaises(ValueError):
             permute(make_batch())
 
 
 class TestCommonBehaviour(unittest.TestCase):
+    """Behaviour every ablation shares."""
+
     ABLATIONS = (
         DropModalities(TASK, ["spo2"]),
         MaskSegments(TASK, ["spo2", "ecg"], missing_ratio=0.3),
@@ -67,7 +72,7 @@ class TestCommonBehaviour(unittest.TestCase):
         PermuteTime(TASK, ["spo2", "ecg"]),
     )
 
-    def test_input_unchanged_and_shape_kept(self):
+    def test_input_unchanged_and_shape_kept(self) -> None:
         for ablation in self.ABLATIONS:
             with self.subTest(ablation=type(ablation).__name__):
                 x = make_batch()
@@ -77,13 +82,13 @@ class TestCommonBehaviour(unittest.TestCase):
                 self.assertEqual(out.shape, x.shape)
                 self.assertEqual(out.dtype, x.dtype)
 
-    def test_untouched_modalities_are_unchanged(self):
+    def test_untouched_modalities_are_unchanged(self) -> None:
         for ablation in self.ABLATIONS:
             with self.subTest(ablation=type(ablation).__name__):
                 x = make_batch()
                 self.assertTrue(torch.equal(ablation(x, seeded())[:, RESP], x[:, RESP]))
 
-    def test_same_seed_same_result(self):
+    def test_same_seed_same_result(self) -> None:
         for ablation in self.ABLATIONS:
             with self.subTest(ablation=type(ablation).__name__):
                 x = make_batch()
@@ -91,7 +96,7 @@ class TestCommonBehaviour(unittest.TestCase):
                     torch.equal(ablation(x, seeded(3)), ablation(x, seeded(3)))
                 )
 
-    def test_single_window_matches_batch_of_one(self):
+    def test_single_window_matches_batch_of_one(self) -> None:
         for ablation in self.ABLATIONS:
             with self.subTest(ablation=type(ablation).__name__):
                 x = make_batch(1)
@@ -101,14 +106,18 @@ class TestCommonBehaviour(unittest.TestCase):
 
 
 class TestDropModalities(unittest.TestCase):
-    def test_fills_both_ecg_channels(self):
+    """DropModalities fills whole modalities."""
+
+    def test_fills_both_ecg_channels(self) -> None:
         out = DropModalities(TASK, ["ecg"], fill_value=-1.0)(make_batch())
         self.assertTrue(torch.all(out[:, ECG] == -1.0))
         self.assertTrue(torch.equal(out[:, SPO2], make_batch()[:, SPO2]))
 
 
 class TestMaskSegments(unittest.TestCase):
-    def test_masks_the_requested_share_of_whole_segments(self):
+    """MaskSegments blanks whole segments at the requested rate."""
+
+    def test_masks_the_requested_share_of_whole_segments(self) -> None:
         x = make_batch()
         out = MaskSegments(TASK, ["spo2"], missing_ratio=0.3)(x, seeded())
         masked = (out[:, SPO2] == 0).reshape(len(x), 10, 8)
@@ -118,20 +127,22 @@ class TestMaskSegments(unittest.TestCase):
         kept = ~masked.reshape(len(x), N_TIMES)
         self.assertTrue(torch.equal(out[:, SPO2][kept], x[:, SPO2][kept]))
 
-    def test_ecg_channels_share_a_mask_but_windows_do_not(self):
+    def test_ecg_channels_share_a_mask_but_windows_do_not(self) -> None:
         out = MaskSegments(TASK, ["ecg"], missing_ratio=0.5)(make_batch(), seeded())
         masks = out[:, ECG] == 0
         self.assertTrue(torch.equal(masks[:, 0], masks[:, 1]))
         self.assertFalse(all(torch.equal(masks[0, 0], m) for m in masks[1:, 0]))
 
-    def test_ratio_zero_and_one(self):
+    def test_ratio_zero_and_one(self) -> None:
         x = make_batch()
         self.assertTrue(torch.equal(MaskSegments(TASK, ["spo2"], 0.0)(x), x))
         self.assertTrue(torch.all(MaskSegments(TASK, ["spo2"], 1.0)(x)[:, SPO2] == 0))
 
 
 class TestAddNoise(unittest.TestCase):
-    def test_noise_power_follows_snr(self):
+    """AddNoise scales its noise to the signal-to-noise ratio."""
+
+    def test_noise_power_follows_snr(self) -> None:
         torch.manual_seed(0)
         x = torch.randn(200, len(CHANNELS), N_TIMES) * 3.0
         for snr_db in (0.0, 10.0):
@@ -143,7 +154,7 @@ class TestAddNoise(unittest.TestCase):
                     ratio.item(), 10 ** (snr_db / 10), delta=0.1 * 10 ** (snr_db / 10)
                 )
 
-    def test_constant_channel_gets_no_noise(self):
+    def test_constant_channel_gets_no_noise(self) -> None:
         x = make_batch()
         x[:, SPO2] = 97.0
         out = AddNoise(TASK, ["spo2"], snr_db=-10.0)(x, seeded())
@@ -151,7 +162,9 @@ class TestAddNoise(unittest.TestCase):
 
 
 class TestPermuteTime(unittest.TestCase):
-    def test_reorders_whole_segments_and_keeps_values(self):
+    """PermuteTime reorders whole segments."""
+
+    def test_reorders_whole_segments_and_keeps_values(self) -> None:
         x = make_batch()
         out = PermuteTime(TASK, ["spo2"], segment_seconds=2.0)(x, seeded())
         original = x[:, SPO2].reshape(len(x), 5, 16)
@@ -163,7 +176,7 @@ class TestPermuteTime(unittest.TestCase):
             )
         self.assertFalse(torch.equal(out[:, SPO2], x[:, SPO2]))
 
-    def test_ecg_channels_share_an_order(self):
+    def test_ecg_channels_share_an_order(self) -> None:
         x = make_batch()
         out = PermuteTime(TASK, ["ecg"])(x, seeded())
         # Within a window, channel 3 is channel 2 plus a constant offset.
@@ -172,7 +185,9 @@ class TestPermuteTime(unittest.TestCase):
 
 
 class TestComposeAblations(unittest.TestCase):
-    def test_applies_in_order(self):
+    """ComposeAblations chains ablations with one generator."""
+
+    def test_applies_in_order(self) -> None:
         x = make_batch()
         composed = ComposeAblations(
             [
@@ -188,7 +203,7 @@ class TestComposeAblations(unittest.TestCase):
         self.assertTrue(torch.equal(out, expected))
         self.assertTrue(torch.all(out[:, RESP] == 0))
 
-    def test_empty_returns_a_copy(self):
+    def test_empty_returns_a_copy(self) -> None:
         x = make_batch()
         out = ComposeAblations([])(x)
         self.assertTrue(torch.equal(out, x))

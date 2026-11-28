@@ -129,6 +129,15 @@ class SignalAblation:
 
         Drawing on the CPU makes results depend only on the generator, not on
         the device the batch is on.
+
+        Args:
+            shape: Shape of the draw.
+            like: Tensor whose device and dtype the result takes.
+            generator: CPU random generator, or None for torch's global one.
+            normal: Draw standard normal numbers instead of uniform ones.
+
+        Returns:
+            The random numbers.
         """
         draw = torch.randn if normal else torch.rand
         values = draw(shape, generator=generator, dtype=torch.float32)
@@ -155,7 +164,17 @@ class _SegmentedAblation(SignalAblation):
         self.segment_len = segment_len
 
     def _n_segments(self, n_times: int) -> int:
-        """Number of segments in a window of ``n_times`` samples."""
+        """Number of segments in a window of ``n_times`` samples.
+
+        Args:
+            n_times: Window length in samples.
+
+        Returns:
+            The number of whole segments.
+
+        Raises:
+            ValueError: If the segments do not divide the window.
+        """
         if n_times % self.segment_len:
             raise ValueError(
                 f"Windows of {n_times} samples cannot be cut into whole "
