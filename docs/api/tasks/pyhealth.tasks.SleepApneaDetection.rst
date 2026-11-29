@@ -10,10 +10,11 @@ windows scored as wake are left out. The signal holds one channel per
 modality (EOG, EEG, airflow, SpO2, CO2) and two channels derived from the ECG
 (R-R interval and R-peak amplitude), so a model can be trained or tested on a
 subset of the modalities, or with a modality filled with zeros
-(``fill_missing=True``) to simulate a missing one. This follows the data
-pipeline of Fayyaz et al. (2023), as implemented in the
-apnea-missing-modality code
-(https://github.com/healthylaife/apnea-missing-modality).
+(``fill_missing=True``) to simulate a missing one. Fayyaz et al. (2023)
+detect apnea from windows like these with a multi-modal transformer; the
+preprocessing here is ported from the apnea-missing-modality code of the
+same group (https://github.com/healthylaife/apnea-missing-modality), a
+separate repository from the paper's own code.
 
 Studies of one patient are related, so split by patient with
 ``split_by_patient``.
@@ -45,6 +46,11 @@ Fayyaz, H., Strang, A. and Beheshti, R. `Bringing At-home Pediatric Sleep
 Apnea Testing Closer to Reality: A Multi-modal Transformer Approach
 <https://proceedings.mlr.press/v219/fayyaz23a.html>`_. Proceedings of the
 Machine Learning for Healthcare Conference, PMLR 219:167-185, 2023.
+
+healthylaife. `Multimodal Sleep Apnea Detection with Missing or Noisy Modality
+<https://github.com/healthylaife/apnea-missing-modality>`_. Code repository,
+the source of the ported preprocessing and apnea and hypopnea event names. It
+names no paper; the same group hosts the code of the paper above.
 
 Goyal, D., Raj, D. and Pal, M. `Breaking Neural Barriers with Transformers
 Replacing RNN and CNN <https://doi.org/10.21467/proceedings.7.6.51>`_. AIJR

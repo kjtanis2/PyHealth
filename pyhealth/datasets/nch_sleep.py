@@ -18,8 +18,12 @@ References:
       Approach." Proceedings of the Machine Learning for Healthcare
       Conference, PMLR 219:167-185, 2023.
       https://proceedings.mlr.press/v219/fayyaz23a.html
-      It uses this dataset; the apnea and hypopnea vocabulary of its code
-      (github.com/healthylaife/apnea-missing-modality) is kept here.
+      The paper reproduced with this dataset.
+    - healthylaife. "Multimodal Sleep Apnea Detection with Missing or Noisy
+      Modality." Code repository, https://github.com/healthylaife/apnea-missing-modality
+      (it names no paper; the same group hosts the code of the paper
+      above). The source of the ported preprocessing; its apnea and
+      hypopnea vocabulary is kept here.
     - Goyal, D., Raj, D. and Pal, M. "Breaking Neural Barriers with
       Transformers Replacing RNN and CNN." AIJR Proceedings 7(6):451-457,
       2025. https://doi.org/10.21467/proceedings.7.6.51

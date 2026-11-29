@@ -6,10 +6,11 @@ left out. Every window holds one channel per modality (EOG, EEG, airflow,
 SpO2, CO2) plus the R-R interval and R-peak amplitude derived from the ECG,
 so models can be trained and tested on any subset of the modalities.
 
-This follows the data pipeline of Fayyaz et al. (2023), whose
-multi-modal transformer detects apnea from these windows, as implemented in
-the apnea-missing-modality code (``data/nch/preprocessing.py``,
-``data/chat/preprocessing.py`` and the ``dataloader.py`` files).
+Fayyaz et al. (2023) detect apnea from windows like these with a multi-modal
+transformer. The preprocessing here is ported from the apnea-missing-modality
+code of the same group (``data/nch/preprocessing.py``,
+``data/chat/preprocessing.py`` and the ``dataloader.py`` files), which is a
+separate repository from the paper's own code.
 
 References:
     - Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric
@@ -20,7 +21,10 @@ References:
     - Goyal, D., Raj, D. and Pal, M. "Breaking Neural Barriers with
       Transformers Replacing RNN and CNN." AIJR Proceedings 7(6):451-457,
       2025. https://doi.org/10.21467/proceedings.7.6.51
-    - Code ported: https://github.com/healthylaife/apnea-missing-modality
+    - healthylaife. "Multimodal Sleep Apnea Detection with Missing or Noisy
+      Modality." Code repository, the source of the ported preprocessing
+      (it names no paper).
+      https://github.com/healthylaife/apnea-missing-modality
     - Lee, H. et al. A large collection of real-world pediatric sleep
       studies. Scientific Data 9, 421, 2022.
       https://doi.org/10.1038/s41597-022-01545-6

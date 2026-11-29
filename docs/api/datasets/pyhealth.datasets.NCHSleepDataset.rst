@@ -24,12 +24,17 @@ Source: `NSRR nchsdb <https://sleepdata.org/datasets/nchsdb>`_, described in
 `Lee et al., Scientific Data 9:421, 2022
 <https://doi.org/10.1038/s41597-022-01545-6>`_
 
-Papers behind the PyHealth sleep apnea pipeline built on this dataset:
+The paper reproduced with this dataset, and the code its preprocessing is ported from:
 
 Fayyaz, H., Strang, A. and Beheshti, R. `Bringing At-home Pediatric Sleep
 Apnea Testing Closer to Reality: A Multi-modal Transformer Approach
 <https://proceedings.mlr.press/v219/fayyaz23a.html>`_. Proceedings of the
 Machine Learning for Healthcare Conference, PMLR 219:167-185, 2023.
+
+healthylaife. `Multimodal Sleep Apnea Detection with Missing or Noisy Modality
+<https://github.com/healthylaife/apnea-missing-modality>`_. Code repository,
+the source of the ported preprocessing and apnea and hypopnea event names. It
+names no paper; the same group hosts the code of the paper above.
 
 Goyal, D., Raj, D. and Pal, M. `Breaking Neural Barriers with Transformers
 Replacing RNN and CNN <https://doi.org/10.21467/proceedings.7.6.51>`_. AIJR
