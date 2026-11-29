@@ -1,6 +1,6 @@
-"""Sleep apnea detection on NCH: which modalities does the model need?
+"""Sleep apnea detection on CHAT: which modalities does the model need?
 
-What it shows: the full pipeline of :class:`~pyhealth.datasets.NCHSleepDataset`,
+What it shows: the full pipeline of :class:`~pyhealth.datasets.CHATDataset`,
 :class:`~pyhealth.tasks.SleepApneaDetection` and
 :class:`~pyhealth.models.ApneaTransformer`, and two ablations on it:
 
@@ -14,25 +14,27 @@ What it shows: the full pipeline of :class:`~pyhealth.datasets.NCHSleepDataset`,
 
 Each setting is trained with several seeds (``--seeds``); the patient split
 is the same for every setting of a seed, so settings are compared on the
-same test patients. A study without some channel keeps its other channels,
-with the missing modality filled with zeros (``fill_missing=True``), so
-every setting sees the same studies. Windows are labelled 1 when an apnea
-or hypopnea covers at least one second of them; wake windows are left out.
+same test patients, and a child's baseline and follow-up studies stay in the
+same part. A study without some channel keeps its other channels, with the
+missing modality filled with zeros (``fill_missing=True``), so every setting
+sees the same studies. Windows are labelled 1 when an apnea or hypopnea
+covers at least one second of them; wake windows are left out.
 
-``chat_sleep_apnea_detection_apnea_transformer.py`` runs the same ablations
-on CHAT.
+``nsrr_nch_sleep_apnea_detection_apnea_transformer.py`` runs the same ablations
+on the NCH Sleep DataBank.
 
-Dataset: the NCH Sleep DataBank comes from NSRR and is restricted (approved
-data request). Without access, the script runs on the synthetic studies of
+Dataset: CHAT comes from NSRR and is restricted (approved data request).
+Without access, the script runs on the synthetic studies of
 ``examples/sleep_apnea/make_mock_apnea_data.py``, and writes them first if
-they are missing. Pass ``--root`` (and ``--cache-dir`` inside storage
-covered by the NSRR data use agreement) for real data.
+they are missing. Pass ``--root`` (the folder holding ``polysomnography/``
+and ``datasets/``, and ``--cache-dir`` inside storage covered by the NSRR
+data use agreement) for real data.
 
 How to run, from the PyHealth repo root::
 
-    python examples/nch_sleep_apnea_detection_apnea_transformer.py
-    python examples/nch_sleep_apnea_detection_apnea_transformer.py \\
-        --root /data/nchsdb --cache-dir /data/pyhealth_cache --min-ahi 3 \\
+    python examples/nsrr_chat_sleep_apnea_detection_apnea_transformer.py
+    python examples/nsrr_chat_sleep_apnea_detection_apnea_transformer.py \\
+        --root /data/chat --cache-dir /data/pyhealth_cache --min-ahi 3 \\
         --epochs 20 --seeds 0 1 2
 
 Results on the synthetic data (defaults: 8 epochs, seeds 0-2, 20-minute mock
@@ -40,34 +42,33 @@ studies; mean +/- standard deviation over seeds; the script also prints PR
 AUC)::
 
     ablation         setting                     ROC AUC             F1
-    feature set      all                  0.846 +/- 0.095 0.676 +/- 0.159
-    feature set      cardiorespiratory    0.865 +/- 0.097 0.681 +/- 0.158
-    feature set      wearable             0.938 +/- 0.035 0.818 +/- 0.061
-    feature set      spo2                 0.905 +/- 0.023 0.837 +/- 0.014
-    feature set      ecg                  0.903 +/- 0.025 0.693 +/- 0.048
-    feature set      resp                 0.989 +/- 0.016 0.961 +/- 0.019
-    missing at test  all without eog      0.852 +/- 0.094 0.677 +/- 0.158
-    missing at test  all without eeg      0.857 +/- 0.096 0.670 +/- 0.148
-    missing at test  all without resp     0.848 +/- 0.092 0.653 +/- 0.141
-    missing at test  all without spo2     0.614 +/- 0.036 0.463 +/- 0.066
-    missing at test  all without co2      0.899 +/- 0.060 0.753 +/- 0.094
-    missing at test  all without ecg      0.840 +/- 0.083 0.677 +/- 0.158
+    feature set      all                  0.844 +/- 0.095 0.614 +/- 0.216
+    feature set      cardiorespiratory    0.930 +/- 0.052 0.636 +/- 0.220
+    feature set      wearable             0.970 +/- 0.019 0.830 +/- 0.074
+    feature set      spo2                 0.965 +/- 0.036 0.851 +/- 0.052
+    feature set      ecg                  0.864 +/- 0.036 0.699 +/- 0.059
+    feature set      resp                 0.965 +/- 0.027 0.915 +/- 0.004
+    missing at test  all without eog      0.848 +/- 0.095 0.614 +/- 0.216
+    missing at test  all without eeg      0.847 +/- 0.095 0.614 +/- 0.216
+    missing at test  all without resp     0.804 +/- 0.100 0.454 +/- 0.047
+    missing at test  all without spo2     0.799 +/- 0.026 0.491 +/- 0.058
+    missing at test  all without co2      0.949 +/- 0.010 0.711 +/- 0.063
+    missing at test  all without ecg      0.833 +/- 0.100 0.604 +/- 0.201
 
 Findings, on the synthetic data:
 
-- Fewer signals did better, not worse. Airflow alone (ROC AUC 0.99) and the
-  SpO2 + ECG wearable set (0.94) beat the full montage (0.85). In the mock
-  studies every event shows clearly in airflow and SpO2, so the other
-  channels add parameters but no information, and with about 6 training
-  patients the larger input overfits. On real studies, where each signal is
-  noisier, this need not hold; the paper's question is exactly how much each
-  modality adds there.
-- The full-montage model leans on SpO2: removing it at test time costs the
-  most (0.85 to 0.61). Removing EEG or EOG changes nothing, which matches
-  how the mock data was built (no event signal in EEG or EOG beyond an
-  arousal). Removing CO2 helps (0.90), which suggests the model fitted
-  something in the CO2 channel of the training patients that does not carry
-  over to the test patients.
+- Fewer signals did better, not worse. The SpO2 + ECG wearable set (ROC AUC
+  0.97), SpO2 alone and airflow alone (0.97 each) beat the full montage
+  (0.84). In the mock studies every event shows clearly in airflow and SpO2,
+  so the other channels add parameters but no information, and with about 6
+  training patients the larger input overfits. On real studies, where each
+  signal is noisier, this need not hold; the paper's question is exactly
+  how much each modality adds there.
+- Removing SpO2 or airflow at test time costs the most (0.84 to 0.80).
+  Removing EEG or EOG changes nothing, which matches how the mock data was
+  built (no event signal in EEG or EOG beyond an arousal). Removing CO2
+  helps (0.95), which suggests the model fitted something in the CO2 channel
+  of the training patients that does not carry over to the test patients.
 - The spread over seeds is large (up to 0.10 ROC AUC): a test part holds 1
   or 2 of the 8 patients, so these numbers show that the pipeline and the
   ablations run end to end, not how the model would do on real studies. Run
@@ -82,7 +83,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from pyhealth.datasets import NCHSleepDataset, get_dataloader, split_by_patient
+from pyhealth.datasets import CHATDataset, get_dataloader, split_by_patient
 from pyhealth.metrics import binary_metrics_fn
 from pyhealth.models import ApneaTransformer
 from pyhealth.tasks import SleepApneaDetection
@@ -91,7 +92,7 @@ from pyhealth.trainer import Trainer
 
 EXAMPLE_DIR = Path(__file__).parent / "sleep_apnea"
 MOCK_DIR = EXAMPLE_DIR / "out"
-MOCK_ROOT = MOCK_DIR / "raw" / "nchsdb"
+MOCK_ROOT = MOCK_DIR / "raw" / "chat"
 METRICS = ["roc_auc", "pr_auc", "f1"]
 
 # Ablation 1: modality sets the task is built with.
@@ -115,7 +116,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--root",
         default=None,
-        help="NCH root (the nchsdb folder); default: the synthetic studies.",
+        help="CHAT root (holds polysomnography/); default: the synthetic studies.",
     )
     p.add_argument("--cache-dir", default=None, help="PyHealth cache folder.")
     p.add_argument("--min-ahi", type=float, default=None)
@@ -198,7 +199,7 @@ def train(samples, args: argparse.Namespace, seed: int) -> tuple:
     return model, get_dataloader(test_set, batch_size=args.batch_size)
 
 
-def run_ablations(dataset: NCHSleepDataset, args: argparse.Namespace) -> list[dict]:
+def run_ablations(dataset: CHATDataset, args: argparse.Namespace) -> list[dict]:
     """Run both ablations.
 
     Args:
@@ -281,7 +282,7 @@ def main() -> None:
     if args.root is None:
         ensure_mock_data()
     root = args.root or str(MOCK_ROOT)
-    dataset = NCHSleepDataset(root=root, cache_dir=args.cache_dir)
+    dataset = CHATDataset(root=root, cache_dir=args.cache_dir)
     rows = run_ablations(dataset, args)
     print()
     print(summarize(rows))

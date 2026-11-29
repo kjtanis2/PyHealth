@@ -101,6 +101,13 @@ that the model can fit the synthetic signal.
 
 ## Training and ablations
 
+For a single script that loads the data, builds the task, trains `ApneaTransformer` on each
+modality set and tests it with each modality missing, run
+`examples/nsrr_nch_sleep_apnea_detection_apnea_transformer.py` or
+`examples/nsrr_chat_sleep_apnea_detection_apnea_transformer.py` from the repo root (results on
+the mock data are in their docstrings). The scripts below split those steps up and add more
+corruption types.
+
 `train_eval.py` trains a model and scores it on the test patients; `run_ablations.py` then scores
 the same model on corrupted test windows (see `pyhealth.tasks.sleep_apnea_ablations`). Both default
 to the `tiny/` mock CHAT data and are run from the repo root:

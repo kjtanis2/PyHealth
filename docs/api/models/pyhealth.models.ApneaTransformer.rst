@@ -69,10 +69,13 @@ Usage
         monitor="roc_auc",
     )
 
-``examples/sleep_apnea/train_eval.py`` trains and evaluates the model, and
-``examples/sleep_apnea/run_ablations.py`` scores it on corrupted test
-windows; both run on synthetic studies without data access (see
-``examples/sleep_apnea/README.md``).
+``examples/nsrr_nch_sleep_apnea_detection_apnea_transformer.py`` and
+``examples/nsrr_chat_sleep_apnea_detection_apnea_transformer.py`` train the
+model on different modality sets and test it with each modality missing.
+``examples/sleep_apnea/train_eval.py`` trains and evaluates one
+configuration, and ``examples/sleep_apnea/run_ablations.py`` scores it on
+corrupted test windows. All of them run on synthetic studies without data
+access (see ``examples/sleep_apnea/README.md``).
 
 API reference
 -------------
