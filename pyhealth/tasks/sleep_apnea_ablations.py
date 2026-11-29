@@ -31,7 +31,12 @@ fill value, for example ``ApneaTransformer``'s ``normalization.mean``.
 References:
     - Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric
       Sleep Apnea Testing Closer to Reality: A Multi-modal Transformer
-      Approach." Machine Learning for Healthcare, PMLR 219, 2023.
+      Approach." Proceedings of the Machine Learning for Healthcare
+      Conference, PMLR 219:167-185, 2023.
+      https://proceedings.mlr.press/v219/fayyaz23a.html
+    - Goyal, D., Raj, D. and Pal, M. "Breaking Neural Barriers with
+      Transformers Replacing RNN and CNN." AIJR Proceedings 7(6):451-457,
+      2025. https://doi.org/10.21467/proceedings.7.6.51
 """
 
 import math

@@ -25,6 +25,17 @@ Source: `NSRR chat <https://sleepdata.org/datasets/chat>`_, described in
 `Marcus et al., N Engl J Med 368:2366-2376, 2013
 <https://doi.org/10.1056/NEJMoa1215881>`_
 
+Papers behind the PyHealth sleep apnea pipeline built on this dataset:
+
+Fayyaz, H., Strang, A. and Beheshti, R. `Bringing At-home Pediatric Sleep
+Apnea Testing Closer to Reality: A Multi-modal Transformer Approach
+<https://proceedings.mlr.press/v219/fayyaz23a.html>`_. Proceedings of the
+Machine Learning for Healthcare Conference, PMLR 219:167-185, 2023.
+
+Goyal, D., Raj, D. and Pal, M. `Breaking Neural Barriers with Transformers
+Replacing RNN and CNN <https://doi.org/10.21467/proceedings.7.6.51>`_. AIJR
+Proceedings 7(6):451-457, 2025.
+
 API Reference
 -------------
 

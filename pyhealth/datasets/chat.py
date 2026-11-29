@@ -13,10 +13,16 @@ References:
     - Marcus, C. L. et al. "A randomized trial of adenotonsillectomy for
       childhood sleep apnea." New England Journal of Medicine 368(25),
       2366-2376 (2013). https://doi.org/10.1056/NEJMoa1215881
-    - Fayyaz, H. et al. "Multimodal Sleep Apnea Detection with Missing or
-      Noisy Modalities" (code: github.com/healthylaife/apnea-missing-modality),
-      which uses the baseline studies; its apnea and hypopnea vocabulary is
-      kept here.
+    - Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric
+      Sleep Apnea Testing Closer to Reality: A Multi-modal Transformer
+      Approach." Proceedings of the Machine Learning for Healthcare
+      Conference, PMLR 219:167-185, 2023.
+      https://proceedings.mlr.press/v219/fayyaz23a.html
+      It uses the baseline studies; the apnea and hypopnea vocabulary of
+      its code (github.com/healthylaife/apnea-missing-modality) is kept here.
+    - Goyal, D., Raj, D. and Pal, M. "Breaking Neural Barriers with
+      Transformers Replacing RNN and CNN." AIJR Proceedings 7(6):451-457,
+      2025. https://doi.org/10.21467/proceedings.7.6.51
     - Dataset: https://sleepdata.org/datasets/chat
 """
 

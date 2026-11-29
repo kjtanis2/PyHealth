@@ -38,6 +38,18 @@ example the statistics :class:`~pyhealth.models.ApneaTransformer` stores:
     fill = model.normalization.mean.reshape(-1)  # one value per channel
     drop_spo2 = DropModalities(task, ["spo2"], fill_value=fill)
 
+References
+----------
+
+Fayyaz, H., Strang, A. and Beheshti, R. `Bringing At-home Pediatric Sleep
+Apnea Testing Closer to Reality: A Multi-modal Transformer Approach
+<https://proceedings.mlr.press/v219/fayyaz23a.html>`_. Proceedings of the
+Machine Learning for Healthcare Conference, PMLR 219:167-185, 2023.
+
+Goyal, D., Raj, D. and Pal, M. `Breaking Neural Barriers with Transformers
+Replacing RNN and CNN <https://doi.org/10.21467/proceedings.7.6.51>`_. AIJR
+Proceedings 7(6):451-457, 2025.
+
 .. autoclass:: pyhealth.tasks.sleep_apnea_ablations.SignalAblation
     :members: __call__
 

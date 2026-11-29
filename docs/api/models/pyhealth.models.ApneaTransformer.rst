@@ -77,6 +77,18 @@ configuration, and ``examples/sleep_apnea/run_ablations.py`` scores it on
 corrupted test windows. All of them run on synthetic studies without data
 access (see ``examples/sleep_apnea/README.md``).
 
+References
+----------
+
+Fayyaz, H., Strang, A. and Beheshti, R. `Bringing At-home Pediatric Sleep
+Apnea Testing Closer to Reality: A Multi-modal Transformer Approach
+<https://proceedings.mlr.press/v219/fayyaz23a.html>`_. Proceedings of the
+Machine Learning for Healthcare Conference, PMLR 219:167-185, 2023.
+
+Goyal, D., Raj, D. and Pal, M. `Breaking Neural Barriers with Transformers
+Replacing RNN and CNN <https://doi.org/10.21467/proceedings.7.6.51>`_. AIJR
+Proceedings 7(6):451-457, 2025.
+
 API reference
 -------------
 

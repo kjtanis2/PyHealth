@@ -60,7 +60,7 @@ Findings, on the synthetic data:
   studies every event shows clearly in airflow and SpO2, so the other
   channels add parameters but no information, and with about 6 training
   patients the larger input overfits. On real studies, where each signal is
-  noisier, this need not hold; the paper's question is exactly how much each
+  noisier, this need not hold; Fayyaz et al. (2023) ask exactly how much each
   modality adds there.
 - The full-montage model leans on SpO2: removing it at test time costs the
   most (0.85 to 0.61). Removing EEG or EOG changes nothing, which matches
