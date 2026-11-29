@@ -39,10 +39,7 @@ from collections.abc import Sequence
 
 import torch
 
-from pyhealth.tasks.sleep_apnea_detection import (
-    _OUTPUT_CHANNELS,
-    SleepApneaDetection,
-)
+from pyhealth.tasks.sleep_apnea_detection import SleepApneaDetection
 
 FillValue = float | Sequence[float] | torch.Tensor
 """A fill value: one number, or one value per channel of ``task.channel_names``."""
@@ -84,10 +81,8 @@ class SignalAblation:
         self.channel_names = list(task.channel_names)
         self.sampling_rate = task.sampling_rate
         self.modalities = modalities
-        self._channels = {
-            m: [self.channel_names.index(c) for c in _OUTPUT_CHANNELS[m]]
-            for m in modalities
-        }
+        layout = task.modality_channels()
+        self._channels = {m: layout[m] for m in modalities}
 
     def __call__(
         self, signal: torch.Tensor, generator: torch.Generator | None = None

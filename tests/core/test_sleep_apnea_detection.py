@@ -217,6 +217,17 @@ class TestSleepApneaDetection(unittest.TestCase):
         # No beats: R-R interval and amplitude are zeros, as in the original.
         self.assertFalse(second["signal"].any())
 
+    def test_modality_channels_follow_channel_names(self):
+        task = SleepApneaDetection(modalities=["ecg", "eeg", "spo2"])
+
+        layout = task.modality_channels()
+
+        self.assertEqual(layout, {"eeg": [0], "spo2": [1], "ecg": [2, 3]})
+        self.assertEqual(
+            [task.channel_names[i] for i in layout["ecg"]],
+            ["ecg_rri", "ecg_r_amplitude"],
+        )
+
     def test_detect_r_peaks_finds_regular_beats(self):
         ecg = np.zeros(1280)
         ecg[64::128] = 1.0

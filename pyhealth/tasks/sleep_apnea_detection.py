@@ -362,6 +362,27 @@ class SleepApneaDetection(BaseTask):
         """Names of the output channels, in the order of ``signal``."""
         return [c for m in self.modalities for c in _OUTPUT_CHANNELS[m]]
 
+    def modality_channels(self) -> dict[str, list[int]]:
+        """Rows of ``signal`` that hold each modality.
+
+        Returns:
+            For each modality of the task, in order, the indices of its
+            channels in ``signal``. ``ecg`` has two, the R-R interval and the
+            R-peak amplitude; the other modalities have one.
+
+        Examples:
+            >>> from pyhealth.tasks import SleepApneaDetection
+            >>> SleepApneaDetection(modalities=["spo2", "ecg"]).modality_channels()
+            {'spo2': [0], 'ecg': [1, 2]}
+        """
+        layout: dict[str, list[int]] = {}
+        for modality in self.modalities:
+            start = sum(len(rows) for rows in layout.values())
+            layout[modality] = list(
+                range(start, start + len(_OUTPUT_CHANNELS[modality]))
+            )
+        return layout
+
     def read_modalities(
         self, signal_file: str
     ) -> tuple[dict[str, np.ndarray | None], float, int] | None:

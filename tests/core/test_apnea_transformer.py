@@ -42,9 +42,11 @@ class _SeededTestCase(unittest.TestCase):
 
     def assert_invalid_settings(self, model, cases):
         for kwargs, message in cases:
-            with self.subTest(kwargs=kwargs):
-                with self.assertRaisesRegex(ValueError, message):
-                    model(**kwargs)
+            with (
+                self.subTest(kwargs=kwargs),
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                model(**kwargs)
 
 
 class TestChannelNormalization(_SeededTestCase):
@@ -124,9 +126,11 @@ class TestPatchEmbedding(_SeededTestCase):
     def test_invalid_input_shapes(self):
         model = PatchEmbedding()
         for shape in ((7, 1920), (4, 3, 1920), (4, 7, 1919)):
-            with self.subTest(shape=shape):
-                with self.assertRaisesRegex(ValueError, "Expected signal shape"):
-                    model(torch.empty(shape))
+            with (
+                self.subTest(shape=shape),
+                self.assertRaisesRegex(ValueError, "Expected signal shape"),
+            ):
+                model(torch.empty(shape))
 
     def test_gradients(self):
         model = PatchEmbedding()
@@ -203,9 +207,11 @@ class TestApneaTransformerEncoder(_SeededTestCase):
     def test_invalid_input_shapes(self):
         model = ApneaTransformerEncoder()
         for shape in ((30, 32), (4, 29, 32), (4, 30, 31)):
-            with self.subTest(shape=shape):
-                with self.assertRaisesRegex(ValueError, "Expected patches shape"):
-                    model(torch.empty(shape))
+            with (
+                self.subTest(shape=shape),
+                self.assertRaisesRegex(ValueError, "Expected patches shape"),
+            ):
+                model(torch.empty(shape))
 
     def test_gradients(self):
         model = ApneaTransformerEncoder(use_positional_embedding=True)
@@ -250,9 +256,11 @@ class TestApneaClassificationHead(_SeededTestCase):
     def test_invalid_input_shapes(self):
         model = ApneaClassificationHead()
         for shape in ((30, 32), (4, 29, 32), (4, 30, 31)):
-            with self.subTest(shape=shape):
-                with self.assertRaisesRegex(ValueError, "Expected patches shape"):
-                    model(torch.empty(shape))
+            with (
+                self.subTest(shape=shape),
+                self.assertRaisesRegex(ValueError, "Expected patches shape"),
+            ):
+                model(torch.empty(shape))
 
     def test_gradients(self):
         model = ApneaClassificationHead()
@@ -474,9 +482,11 @@ class TestApneaTransformer(_SeededTestCase):
             )
             with torch.inference_mode():
                 for overrides, error, message in cases:
-                    with self.subTest(field=next(iter(overrides)), error=message):
-                        with self.assertRaisesRegex(error, message):
-                            model(**({"signal": signal} | overrides))
+                    with (
+                        self.subTest(field=next(iter(overrides)), error=message),
+                        self.assertRaisesRegex(error, message),
+                    ):
+                        model(**({"signal": signal} | overrides))
 
     def test_incompatible_dataset_schemas(self):
         cases = (
@@ -485,12 +495,12 @@ class TestApneaTransformer(_SeededTestCase):
             ({"signal": "tensor"}, {}, "binary output"),
         )
         for inputs, outputs, message in cases:
-            with self.subTest(inputs=inputs, outputs=outputs):
-                with self._dataset(
-                    input_schema=inputs, output_schema=outputs
-                ) as dataset:
-                    with self.assertRaisesRegex(ValueError, message):
-                        ApneaTransformer(dataset)
+            with (
+                self.subTest(inputs=inputs, outputs=outputs),
+                self._dataset(input_schema=inputs, output_schema=outputs) as dataset,
+                self.assertRaisesRegex(ValueError, message),
+            ):
+                ApneaTransformer(dataset)
 
     def test_custom_architecture_and_state_dict_round_trip(self):
         config = {

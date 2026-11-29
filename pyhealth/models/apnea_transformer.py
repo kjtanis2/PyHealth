@@ -1,4 +1,28 @@
-"""Multimodal transformer for pediatric sleep apnea detection."""
+"""Multimodal transformer for pediatric sleep apnea detection.
+
+:class:`ApneaTransformer` classifies a 30 second window of a sleep study, as
+produced by :class:`~pyhealth.tasks.SleepApneaDetection`, as containing an
+apnea or hypopnea or not. Its input is the task's ``signal``: one channel per
+modality (EOG, EEG, airflow, SpO2, CO2) plus the R-R interval and R-peak
+amplitude from the ECG, or any subset of them.
+
+The model has four steps:
+
+1. :class:`ChannelNormalization` standardizes each channel with a mean and
+   standard deviation computed once from the training windows, because the
+   channels keep their own units (microvolts, percent, seconds).
+2. :class:`PatchEmbedding` cuts the window into equal patches in time (30
+   patches of one second by default) and projects each patch, all channels
+   together, to an embedding.
+3. :class:`ApneaTransformerEncoder` runs a transformer encoder over the
+   sequence of patch embeddings.
+4. :class:`ApneaClassificationHead` flattens the encoded patches and maps
+   them to one logit.
+
+Because the channels are mixed in the first projection, a missing modality
+has to be filled in before the model sees it; the ablations of
+:mod:`pyhealth.tasks.sleep_apnea_ablations` fill it with the training mean.
+"""
 
 from collections.abc import Iterable
 

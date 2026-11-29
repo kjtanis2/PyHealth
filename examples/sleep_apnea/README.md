@@ -86,7 +86,7 @@ are saved in the checkpoint with the weights. `max_normalization_windows`
 (default 10,000) caps how many evenly spaced windows are read for this, and
 `normalize_input=False` turns it off.
 
-Run the 22 model tests and the two CPU synthetic overfitting demonstrations
+Run the model tests and the two CPU synthetic overfitting demonstrations
 from the repository root. These commands use synthetic signals and do not
 require CHAT data or the mock EDF files above.
 
