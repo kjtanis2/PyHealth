@@ -282,8 +282,11 @@ class SleepApneaDetection(BaseTask):
     A study that lacks a channel of ``modalities`` is skipped with a
     warning, as in the original code. With ``fill_missing=True`` the
     missing modality is filled with zeros instead, which is how the
-    original code represents a missing modality to its model. A study whose
-    files cannot be read is skipped with a warning.
+    original code represents a missing modality to its model. Those zeros
+    are in the channel's units, far outside the range of SpO2 for example,
+    so to compare modality sets on the same studies without them, pass
+    ``require_modalities`` instead. A study whose files cannot be read is
+    skipped with a warning.
 
     The original code also balances the classes by dropping negative
     windows at random; this task keeps every window, so balance at training
@@ -312,10 +315,16 @@ class SleepApneaDetection(BaseTask):
             None keeps every study.
         fill_missing: Fill a modality whose channels are missing with
             zeros instead of skipping the study.
+        require_modalities: Skip a study that lacks the channels of any of
+            these modalities, whether or not the task outputs them;
+            ``fill_missing`` does not apply to them. Tasks built with
+            different ``modalities`` and the same ``require_modalities``
+            keep the same studies, so their results can be compared on the
+            same patients without filling any channel with zeros.
 
     Raises:
-        ValueError: If a modality is unknown or repeated, if
-            ``modalities`` is empty, if ``sampling_rate`` is not a positive
+        ValueError: If a modality or required modality is unknown or
+            repeated, if ``modalities`` is empty, if ``sampling_rate`` is not a positive
             number, if ``window_seconds`` is not a positive integer, or, when
             a recording is read, if ``sampling_rate`` cannot be reached from
             its rate with a ratio of integers up to 1000.
@@ -330,6 +339,10 @@ class SleepApneaDetection(BaseTask):
         torch.Size([7, 1920])
         >>> SleepApneaDetection(modalities=["spo2", "ecg"]).channel_names
         ['spo2', 'ecg_rri', 'ecg_r_amplitude']
+        >>> # Same studies as the full montage, but only SpO2 and ECG output:
+        >>> wearable = SleepApneaDetection(
+        ...     modalities=["spo2", "ecg"], require_modalities=APNEA_MODALITIES
+        ... )
     """
 
     task_name: str = "SleepApneaDetection"
@@ -343,6 +356,7 @@ class SleepApneaDetection(BaseTask):
         window_seconds: int = 30,
         min_ahi: float | None = None,
         fill_missing: bool = False,
+        require_modalities: Sequence[str] = (),
     ) -> None:
         super().__init__()
         modalities = list(modalities)
@@ -351,6 +365,14 @@ class SleepApneaDetection(BaseTask):
             raise ValueError(
                 f"modalities must be distinct names from {APNEA_MODALITIES}, "
                 f"got {modalities}."
+            )
+        required = list(require_modalities)
+        if any(m not in APNEA_MODALITIES for m in required) or len(
+            set(required)
+        ) != len(required):
+            raise ValueError(
+                f"require_modalities must be distinct names from "
+                f"{APNEA_MODALITIES}, got {required}."
             )
         if not (math.isfinite(sampling_rate) and sampling_rate > 0):
             raise ValueError(
@@ -367,6 +389,7 @@ class SleepApneaDetection(BaseTask):
         self.window_seconds = window_seconds
         self.min_ahi = None if min_ahi is None else float(min_ahi)
         self.fill_missing = fill_missing
+        self.require_modalities = [m for m in APNEA_MODALITIES if m in required]
 
     @property
     def channel_names(self) -> list[str]:
@@ -411,9 +434,9 @@ class SleepApneaDetection(BaseTask):
         """
         raw = mne.io.read_raw_edf(signal_file, preload=False, verbose="error")
         names = {name.upper(): name for name in raw.ch_names}
-        chosen: dict[str, tuple[str, ...] | None] = {}
-        for modality in self.modalities:
-            chosen[modality] = next(
+
+        def find(modality: str) -> tuple[str, ...] | None:
+            return next(
                 (
                     tuple(names[c] for c in option)
                     for option in _MONTAGES[modality]
@@ -421,6 +444,17 @@ class SleepApneaDetection(BaseTask):
                 ),
                 None,
             )
+
+        lacking = [m for m in self.require_modalities if find(m) is None]
+        if lacking:
+            logger.warning(
+                "Skipping %s, it has no channels for required %s. Channels are %s.",
+                signal_file,
+                lacking,
+                raw.ch_names,
+            )
+            return None
+        chosen = {modality: find(modality) for modality in self.modalities}
         missing = [m for m, option in chosen.items() if option is None]
         if missing and not self.fill_missing:
             logger.warning(

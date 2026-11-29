@@ -173,6 +173,36 @@ class TestSleepApneaDetection(unittest.TestCase):
         self.assertEqual(len(filled), 3)
         self.assertFalse(filled[0]["signal"][1].any())
 
+    def test_require_modalities_skips_studies_lacking_any_of_them(self):
+        complete = self._study("complete")  # has every NCH channel but ECG
+        no_co2 = self._study("no_co2", labels=NCH_CHANNELS[:4])
+        task = SleepApneaDetection(
+            modalities=["eeg"], sampling_rate=SFREQ, require_modalities=["co2"]
+        )
+
+        with self.assertLogs("pyhealth.tasks.sleep_apnea_detection", "WARNING") as logs:
+            samples = task(_patient(complete, no_co2))
+
+        # CO2 is not output, but the study without it is still left out,
+        # even with fill_missing, which applies only to output modalities.
+        self.assertEqual({s["record_id"] for s in samples}, {"complete"})
+        self.assertEqual(samples[0]["signal"].shape[0], 1)
+        self.assertIn("required ['co2']", logs.output[0])
+        filling = SleepApneaDetection(
+            modalities=["eeg"],
+            sampling_rate=SFREQ,
+            fill_missing=True,
+            require_modalities=["co2"],
+        )
+        with self.assertLogs("pyhealth.tasks.sleep_apnea_detection", "WARNING"):
+            filled = filling(_patient(no_co2))
+        self.assertEqual(filled, [])
+
+    def test_require_modalities_rejects_unknown_or_repeated_names(self):
+        for required in (["oxygen"], ["co2", "co2"]):
+            with self.subTest(required=required), self.assertRaises(ValueError):
+                SleepApneaDetection(require_modalities=required)
+
     def test_min_ahi_leaves_out_studies(self):
         low = {**self._study("low"), "ahi": "2.5"}
         unknown = {**self._study("unknown"), "ahi": ""}
