@@ -27,6 +27,9 @@ Task parameters:
 - window_seconds: int, default=30
 - min_ahi: float or None, default=None (the original code uses 3 for NCH)
 - fill_missing: bool, default=False
+- require_modalities: modalities a study must have to be kept, whether or not
+  the task outputs them, default none; tasks with different ``modalities``
+  and the same ``require_modalities`` keep the same studies
 
 Differences from the original code
 ----------------------------------

@@ -52,6 +52,8 @@ if __name__ == "__main__":  # needed on Windows: PyHealth starts worker processe
 - NCH 10104 and CHAT 300007 have no events (AHI 0): `min_ahi=3` leaves them out.
 - NCH 10117 has no `Capno` channel and CHAT 300008 no `Cap` channel: the task skips them,
   or fills the CO2 modality with zeros with `fill_missing=True`.
+  `require_modalities` leaves such studies out of every setting instead, so modality
+  subsets are compared on the same complete studies (what the ablation scripts do).
 - Every study uses one sampling rate for all channels. Real NSRR EDFs often mix rates
   (for example, SpO2 at a lower rate); mne resamples those to the highest rate on reading.
 
