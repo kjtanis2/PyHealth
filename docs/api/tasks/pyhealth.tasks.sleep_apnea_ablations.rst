@@ -25,6 +25,19 @@ loader to reproduce a corrupted test set exactly.
 Both ECG channels (R-R interval and R-peak amplitude) come from one sensor,
 so they are always corrupted together.
 
+:class:`~pyhealth.tasks.sleep_apnea_ablations.DropModalities` and
+:class:`~pyhealth.tasks.sleep_apnea_ablations.MaskSegments` take a
+``fill_value``: one number (default 0), or one value per channel of
+``task.channel_names``. The task keeps channels in their own units, so 0 is
+far outside the range of some channels (SpO2 is near 97). Pass each channel's
+training mean to make a removed channel look average to the model, for
+example the statistics :class:`~pyhealth.models.ApneaTransformer` stores:
+
+.. code-block:: python
+
+    fill = model.normalization.mean.reshape(-1)  # one value per channel
+    drop_spo2 = DropModalities(task, ["spo2"], fill_value=fill)
+
 .. autoclass:: pyhealth.tasks.sleep_apnea_ablations.SignalAblation
     :members: __call__
 

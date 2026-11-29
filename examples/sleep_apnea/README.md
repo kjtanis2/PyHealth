@@ -119,6 +119,11 @@ python examples/sleep_apnea/run_ablations.py --run examples/sleep_apnea/runs/cha
   10/25/50% of SpO2 and ECG, adds noise to each modality at 10/0/-10 dB SNR, and shuffles each
   modality in time. `--condition` replaces it, with specs joined by `;` to combine them, e.g.
   `--condition "drop:eeg+eog;noise:spo2:0"`.
+- Dropped and masked channels are filled with each channel's training mean (`--fill mean`, the
+  default in both scripts), taken from the model's stored normalization when it has one. A missing
+  channel then looks average to the model, as an imputed value would. `--fill zero` writes 0 in
+  the channel's units instead, which for SpO2 (near 97%) is far outside the recorded range, so
+  "drop" results would mostly measure that jump rather than the lost information.
 - Corruption is seeded by condition and repeat, so reruns reproduce the same numbers. Random
   conditions are repeated `--repeats` times (default 3); `ablations_summary.csv` has the mean,
   the spread, and the change from clean for each.

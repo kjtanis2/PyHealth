@@ -21,6 +21,13 @@ iterate an unshuffled loader.
 Both ECG channels (R-R interval and R-peak amplitude) come from one sensor,
 so they are always corrupted together, with the same segments and order.
 
+:class:`DropModalities` and :class:`MaskSegments` write a fill value over
+the channels they remove. The task keeps channels in their own units, so
+the default fill of 0 is a reading of zero, which for SpO2 (near 97) is far
+outside anything recorded. To make a removed channel look average to a
+model that standardizes its input, pass each channel's training mean as the
+fill value, for example ``ApneaTransformer``'s ``normalization.mean``.
+
 References:
     - Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric
       Sleep Apnea Testing Closer to Reality: A Multi-modal Transformer
@@ -36,6 +43,9 @@ from pyhealth.tasks.sleep_apnea_detection import (
     _OUTPUT_CHANNELS,
     SleepApneaDetection,
 )
+
+FillValue = float | Sequence[float] | torch.Tensor
+"""A fill value: one number, or one value per channel of ``task.channel_names``."""
 
 
 class SignalAblation:
@@ -143,6 +153,52 @@ class SignalAblation:
         values = draw(shape, generator=generator, dtype=torch.float32)
         return values.to(device=like.device, dtype=like.dtype)
 
+    def _parse_fill(self, fill_value: FillValue) -> float | torch.Tensor:
+        """Validate a fill value: one number, or one per task channel.
+
+        Args:
+            fill_value: A number, or a sequence or 1-D tensor with one value
+                per channel of ``task.channel_names``, in that order.
+
+        Returns:
+            The number as a float, or the values as a 1-D float tensor.
+
+        Raises:
+            ValueError: If there is not one value per channel or a value is
+                not finite.
+        """
+        if isinstance(fill_value, (int, float)) and not isinstance(fill_value, bool):
+            if not math.isfinite(fill_value):
+                raise ValueError(f"fill_value must be finite, got {fill_value}.")
+            return float(fill_value)
+        values = torch.as_tensor(fill_value, dtype=torch.float32).detach().cpu()
+        values = values.reshape(-1) if values.ndim == 3 else values
+        if values.shape != (len(self.channel_names),):
+            raise ValueError(
+                f"fill_value must be a number or have one value per channel "
+                f"{self.channel_names}, got shape {tuple(values.shape)}."
+            )
+        if not torch.isfinite(values).all():
+            raise ValueError("fill_value must be finite.")
+        return values.clone()
+
+    def _fill_for(
+        self, fill: float | torch.Tensor, channels: list[int], like: torch.Tensor
+    ) -> float | torch.Tensor:
+        """The fill of ``channels``, shaped ``(1, len(channels), 1)`` if per channel.
+
+        Args:
+            fill: A value returned by :meth:`_parse_fill`.
+            channels: Indices of the channels to fill.
+            like: Tensor whose device and dtype the result takes.
+
+        Returns:
+            The number, or a tensor that broadcasts over a batch of windows.
+        """
+        if isinstance(fill, float):
+            return fill
+        return fill[channels].view(1, -1, 1).to(device=like.device, dtype=like.dtype)
+
 
 class _SegmentedAblation(SignalAblation):
     """An ablation that cuts each window into equal segments in time."""
@@ -194,30 +250,37 @@ class DropModalities(SignalAblation):
     Args:
         task: The task that produced the windows.
         modalities: Modalities to drop.
-        fill_value: Value written over the dropped channels.
+        fill_value: Value written over the dropped channels: one number, or
+            one value per channel of ``task.channel_names`` (such as each
+            channel's training mean, see the module docstring).
+
+    Raises:
+        ValueError: If ``fill_value`` does not have one value per channel or
+            is not finite.
 
     Example:
-        >>> task = SleepApneaDetection()
-        >>> drop_eeg = DropModalities(task, ["eeg", "eog"])
-        >>> x = torch.randn(4, len(task.channel_names), 1920)
-        >>> drop_eeg(x)[:, 0].abs().sum().item()
-        0.0
+        >>> task = SleepApneaDetection(modalities=["spo2", "ecg"])
+        >>> means = torch.tensor([97.0, 0.65, 950.0])  # spo2, rri, amplitude
+        >>> drop_spo2 = DropModalities(task, ["spo2"], fill_value=means)
+        >>> drop_spo2(torch.zeros(2, 3, 1920))[:, 0].unique()
+        tensor([97.])
     """
 
     def __init__(
         self,
         task: SleepApneaDetection,
         modalities: Sequence[str],
-        fill_value: float = 0.0,
+        fill_value: FillValue = 0.0,
     ) -> None:
         super().__init__(task, modalities)
-        self.fill_value = float(fill_value)
+        self.fill_value = self._parse_fill(fill_value)
 
     def _apply(
         self, batch: torch.Tensor, generator: torch.Generator | None
     ) -> torch.Tensor:
         for channels in self._channels.values():
-            batch[:, channels, :] = self.fill_value
+            fill = self._fill_for(self.fill_value, channels, batch)
+            batch[:, channels, :] = torch.zeros_like(batch[:, channels, :]) + fill
         return batch
 
 
@@ -235,11 +298,13 @@ class MaskSegments(_SegmentedAblation):
         missing_ratio: Share of the segments to blank, from 0 to 1.
         segment_seconds: Length of a segment in seconds; it must divide the
             window into whole segments at the task's sampling rate.
-        fill_value: Value written over the blanked segments.
+        fill_value: Value written over the blanked segments: one number, or
+            one value per channel of ``task.channel_names``.
 
     Raises:
-        ValueError: If ``missing_ratio`` is not in ``[0, 1]`` or
-            ``segment_seconds`` is shorter than one sample.
+        ValueError: If ``missing_ratio`` is not in ``[0, 1]``,
+            ``segment_seconds`` is shorter than one sample, or
+            ``fill_value`` does not have one value per channel.
 
     Example:
         >>> task = SleepApneaDetection(modalities=["spo2", "ecg"])
@@ -255,7 +320,7 @@ class MaskSegments(_SegmentedAblation):
         modalities: Sequence[str],
         missing_ratio: float,
         segment_seconds: float = 1.0,
-        fill_value: float = 0.0,
+        fill_value: FillValue = 0.0,
     ) -> None:
         super().__init__(task, modalities, segment_seconds)
         if not 0.0 <= missing_ratio <= 1.0:
@@ -263,7 +328,7 @@ class MaskSegments(_SegmentedAblation):
                 f"missing_ratio must be between 0 and 1, got {missing_ratio}."
             )
         self.missing_ratio = float(missing_ratio)
-        self.fill_value = float(fill_value)
+        self.fill_value = self._parse_fill(fill_value)
 
     def _apply(
         self, batch: torch.Tensor, generator: torch.Generator | None
@@ -279,9 +344,10 @@ class MaskSegments(_SegmentedAblation):
             masked.scatter_(1, order[:, :n_masked], True)
             masked = masked.repeat_interleave(self.segment_len, dim=1)
             part = batch[:, channels, :]
-            batch[:, channels, :] = part.masked_fill(
-                masked[:, None, :], self.fill_value
+            fill = torch.zeros_like(part) + self._fill_for(
+                self.fill_value, channels, batch
             )
+            batch[:, channels, :] = torch.where(masked[:, None, :], fill, part)
         return batch
 
 

@@ -26,11 +26,13 @@ from pyhealth.datasets import (
     split_by_patient,
 )
 from pyhealth.metrics import binary_metrics_fn
+from pyhealth.models.apnea_transformer import ChannelNormalization
 from pyhealth.tasks import SleepApneaDetection
 from pyhealth.tasks.sleep_apnea_ablations import (
     AddNoise,
     ComposeAblations,
     DropModalities,
+    FillValue,
     MaskSegments,
     PermuteTime,
     SignalAblation,
@@ -69,6 +71,8 @@ class RunConfig:
         model_kwargs: Keyword arguments of the model, besides the dataset.
         batch_size: Batch size of every loader.
         train_ablation: Ablation specs applied to training batches, if any.
+        ablation_fill: Fill of dropped and masked channels, ``"mean"`` or
+            ``"zero"``; see :func:`ablation_fill`.
     """
 
     dataset: str = "chat"
@@ -86,6 +90,7 @@ class RunConfig:
     model_kwargs: dict[str, Any] = field(default_factory=dict)
     batch_size: int = 64
     train_ablation: list[str] = field(default_factory=list)
+    ablation_fill: str = "mean"
 
     def save(self, path: Path) -> None:
         """Write the config as JSON to ``path``."""
@@ -235,18 +240,65 @@ def evaluate(trainer: Trainer, loader: DataLoader | AblatedLoader) -> dict[str, 
 
 ABLATION_SPEC_HELP = (
     "kind:modalities[:value], modalities joined with '+'. Kinds: "
-    "drop:eeg+eog (fill with zeros), mask:spo2+ecg:0.25 (blank 25% of 1 s "
-    "segments), noise:resp:0 (Gaussian noise at 0 dB SNR), permute:spo2[:5] "
+    "drop:eeg+eog (replace the modality with the fill value), "
+    "mask:spo2+ecg:0.25 (replace 25% of 1 s segments with the fill value), "
+    "noise:resp:0 (Gaussian noise at 0 dB SNR), permute:spo2[:5] "
     "(shuffle segments of 5 s, default 1 s in time)."
 )
 
+FILL_MODES = ("mean", "zero")
+FILL_HELP = (
+    "What dropped and masked channels are filled with: 'mean' (default), each "
+    "channel's training mean, so a missing channel looks average to a model "
+    "that standardizes its input; 'zero', a reading of 0 in the channel's "
+    "units (for SpO2 far outside the recorded range)."
+)
 
-def parse_ablation(spec: str, task: SleepApneaDetection) -> SignalAblation:
+
+def ablation_fill(
+    mode: str, model: torch.nn.Module, train: SampleDataset, config: RunConfig
+) -> float | torch.Tensor:
+    """The fill value of dropped and masked channels for a run.
+
+    With ``"mean"``, a model that stores per-channel statistics (such as
+    ``ApneaTransformer``'s ``normalization.mean``) supplies them, so a filled
+    channel is exactly 0 after the model standardizes it. For other models
+    the means are computed from the training windows.
+
+    Args:
+        mode: ``"mean"`` or ``"zero"``.
+        model: The run's model, after its checkpoint is loaded.
+        train: The training windows.
+        config: The run's settings.
+
+    Returns:
+        0.0, or one mean per channel of the task, in channel order.
+
+    Raises:
+        ValueError: If ``mode`` is unknown.
+    """
+    if mode == "zero":
+        return 0.0
+    if mode != "mean":
+        raise ValueError(f"fill mode must be one of {FILL_MODES}, got {mode!r}.")
+    normalization = getattr(model, "normalization", None)
+    if isinstance(getattr(normalization, "mean", None), torch.Tensor):
+        return normalization.mean.detach().cpu().reshape(-1)
+    stats = ChannelNormalization(len(config.task().channel_names))
+    stats.fit(batch["signal"] for batch in make_loader(train, config))
+    return stats.mean.reshape(-1)
+
+
+def parse_ablation(
+    spec: str, task: SleepApneaDetection, fill_value: FillValue = 0.0
+) -> SignalAblation:
     """Build an ablation from a spec such as ``"mask:spo2+ecg:0.25"``.
 
     Args:
         spec: ``kind:modalities[:value]``; see :data:`ABLATION_SPEC_HELP`.
         task: The task whose windows are corrupted.
+        fill_value: Fill of the ``drop`` and ``mask`` kinds: one number, or
+            one per channel of the task (see :func:`ablation_fill`).
 
     Returns:
         The ablation.
@@ -259,9 +311,11 @@ def parse_ablation(spec: str, task: SleepApneaDetection) -> SignalAblation:
     names = [m for m in modalities.split("+") if m]
     try:
         if kind == "drop" and not value:
-            return DropModalities(task, names)
+            return DropModalities(task, names, fill_value=fill_value)
         if kind == "mask" and value:
-            return MaskSegments(task, names, missing_ratio=float(value))
+            return MaskSegments(
+                task, names, missing_ratio=float(value), fill_value=fill_value
+            )
         if kind == "noise" and value:
             return AddNoise(task, names, snr_db=float(value))
         if kind == "permute":
@@ -272,12 +326,21 @@ def parse_ablation(spec: str, task: SleepApneaDetection) -> SignalAblation:
 
 
 def parse_ablations(
-    specs: Sequence[str], task: SleepApneaDetection
+    specs: Sequence[str], task: SleepApneaDetection, fill_value: FillValue = 0.0
 ) -> ComposeAblations | None:
-    """Compose the ablations of several specs, or None for none."""
+    """Compose the ablations of several specs, or None for none.
+
+    Args:
+        specs: Ablation specs; see :data:`ABLATION_SPEC_HELP`.
+        task: The task whose windows are corrupted.
+        fill_value: Fill of the ``drop`` and ``mask`` kinds.
+
+    Returns:
+        The composed ablations, or None when ``specs`` is empty.
+    """
     if not specs:
         return None
-    return ComposeAblations([parse_ablation(s, task) for s in specs])
+    return ComposeAblations([parse_ablation(s, task, fill_value) for s in specs])
 
 
 def stable_seed(*parts: object) -> int:

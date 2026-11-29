@@ -34,9 +34,12 @@ from pathlib import Path
 import torch
 from apnea_common import (
     ABLATION_SPEC_HELP,
+    FILL_HELP,
+    FILL_MODES,
     MOCK_ROOT,
     AblatedLoader,
     RunConfig,
+    ablation_fill,
     build_model,
     evaluate,
     format_table,
@@ -106,6 +109,12 @@ def parse_args() -> argparse.Namespace:
         help="Corrupt training batches; repeatable. "
         + ABLATION_SPEC_HELP.replace("%", "%%"),
     )
+    p.add_argument(
+        "--ablation-fill",
+        choices=FILL_MODES,
+        default="mean",
+        help=FILL_HELP.replace("%", "%%"),
+    )
     p.add_argument("--device", default=None)
     return p.parse_args()
 
@@ -128,18 +137,23 @@ def main() -> None:
         model_kwargs=args.model_kwargs,
         batch_size=args.batch_size,
         train_ablation=list(args.train_ablation),
+        ablation_fill=args.ablation_fill,
     )
     args.out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(config.seed)
 
     task, train, val, test = load_splits(config)
-    train_ablation = parse_ablations(config.train_ablation, task)
+    parse_ablations(config.train_ablation, task)  # fail on a bad spec early
     print(
         f"windows: train {len(train)}, val {len(val)}, test {len(test)}; "
         f"channels {task.channel_names}"
     )
 
     model = build_model(config, train)
+    train_ablation = None
+    if config.train_ablation:
+        fill = ablation_fill(config.ablation_fill, model, train, config)
+        train_ablation = parse_ablations(config.train_ablation, task, fill)
     trainer = Trainer(
         model=model,
         metrics=["roc_auc", "pr_auc", "f1"],
