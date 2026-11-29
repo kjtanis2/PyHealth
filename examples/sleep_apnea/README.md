@@ -55,6 +55,41 @@ if __name__ == "__main__":  # needed on Windows: PyHealth starts worker processe
 Window counts, labels and event seconds from `SleepApneaDetection` were checked against a port
 of the original `preprocessing.py` on this data and agree for every study.
 
+
+## ApneaTransformer quickstart
+
+From the repository root, install this checkout with Python 3.12 or 3.13.
+
+```sh
+python -m pip install -e .
+```
+
+Import the public model and pass it a `SampleDataset` produced by
+`SleepApneaDetection`.
+
+```python
+from pyhealth.models import ApneaTransformer
+
+model = ApneaTransformer(dataset=samples)
+```
+
+The default model takes seven channels. For samples produced with
+`SleepApneaDetection(modalities=["ecg", "spo2"])`, pass `num_channels=3`.
+Both configurations use 1,920 samples per channel by default.
+
+Run the 22 model tests and the two CPU synthetic overfitting demonstrations
+from the repository root. These commands use synthetic signals and do not
+require CHAT data or the mock EDF files above.
+
+```sh
+python -m unittest discover -t tests -s tests/core -p test_apnea_transformer.py -v
+python -m examples.sleep_apnea.overfit_apnea_transformer --num-channels 7 --seed 42
+python -m examples.sleep_apnea.overfit_apnea_transformer --num-channels 3 --seed 42
+```
+
+The demonstrations evaluate on the same windows used for training to check
+that the model can fit the synthetic signal.
+
 ## Training and ablations
 
 `train_eval.py` trains a model and scores it on the test patients; `run_ablations.py` then scores
