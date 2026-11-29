@@ -10,8 +10,11 @@ python examples/sleep_apnea/make_mock_apnea_data.py --force                     
 python examples/sleep_apnea/make_mock_apnea_data.py --minutes 6 --out examples/sleep_apnea/tiny --force # tiny/ (6 min studies, ~64 MB)
 ```
 
-Output is deterministic for a given `--seed` (default 598). Both output folders are gitignored;
-regenerate them locally rather than committing them.
+Output is deterministic for a given `--seed` (default 598). Each dataset has 8 patients with
+the edge cases below; `--patients N` adds plain patients (one study each) up to N per dataset.
+The ablation scripts use `--patients 20 --minutes 10 --out examples/sleep_apnea/out_ablation`,
+so a patient split can also hold out a validation part, and write it themselves if it is
+missing. The output folders are gitignored; regenerate them locally rather than committing them.
 
 ## Layout
 
@@ -103,10 +106,12 @@ that the model can fit the synthetic signal.
 
 For a single script that loads the data, builds the task, trains `ApneaTransformer` on each
 modality set and tests it with each modality missing, run
-`examples/nsrr_nch_sleep_apnea_detection_apnea_transformer.py` or
-`examples/nsrr_chat_sleep_apnea_detection_apnea_transformer.py` from the repo root (results on
-the mock data are in their docstrings). The scripts below split those steps up and add more
-corruption types.
+`nsrr_nch_sleep_apnea_detection_apnea_transformer.py` or
+`nsrr_chat_sleep_apnea_detection_apnea_transformer.py` from the repo root, for example
+`python examples/sleep_apnea/nsrr_nch_sleep_apnea_detection_apnea_transformer.py` (results on
+the mock data are in their docstrings). Both call `modality_ablation.py`, which builds on the
+helpers of `apnea_common.py`. The scripts below split those steps up and add more corruption
+types.
 
 `train_eval.py` trains a model and scores it on the test patients; `run_ablations.py` then scores
 the same model on corrupted test windows (see `pyhealth.tasks.sleep_apnea_ablations`). Both default

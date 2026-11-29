@@ -69,8 +69,8 @@ Usage
         monitor="roc_auc",
     )
 
-``examples/nsrr_nch_sleep_apnea_detection_apnea_transformer.py`` and
-``examples/nsrr_chat_sleep_apnea_detection_apnea_transformer.py`` train the
+``examples/sleep_apnea/nsrr_nch_sleep_apnea_detection_apnea_transformer.py`` and
+``examples/sleep_apnea/nsrr_chat_sleep_apnea_detection_apnea_transformer.py`` train the
 model on different modality sets and test it with each modality missing.
 ``examples/sleep_apnea/train_eval.py`` trains and evaluates one
 configuration, and ``examples/sleep_apnea/run_ablations.py`` scores it on

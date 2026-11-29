@@ -27,6 +27,14 @@ How to run, from the PyHealth repo root with PyHealth installed:
 The first writes ``examples/sleep_apnea/out``, the second a smaller set. Then
 point ``NCHSleepDataset`` at ``out/raw/nchsdb`` and ``CHATDataset`` at
 ``out/raw/chat``.
+
+Each dataset has 8 patients by default, each with the edge cases listed in
+``README.md``. ``--patients N`` adds plain patients (one study each, at the
+usual sampling rate, AHI between 0 and 40) up to N per dataset, so that a
+patient split can also hold out a validation part::
+
+    python examples/sleep_apnea/make_mock_apnea_data.py --patients 20 \
+        --minutes 10 --out examples/sleep_apnea/out_ablation
 """
 
 from __future__ import annotations
@@ -153,6 +161,48 @@ def chat_specs() -> list[StudySpec]:
             visit="followup",
         ),
     ]
+    return specs
+
+
+# AHI of the added patients, cycled: mild to severe, with an event-free one.
+EXTRA_AHI = (12, 25, 5, 33, 18, 8, 40, 15, 0, 28, 10, 22)
+
+
+def extra_specs(dataset: str, n_patients: int) -> list[StudySpec]:
+    """Plain patients added after the 8 built-in ones, one study each.
+
+    Args:
+        dataset: ``"nch"`` or ``"chat"``.
+        n_patients: Patients wanted in total for the dataset.
+
+    Returns:
+        The specs of patients 9 to ``n_patients``.
+    """
+    specs = []
+    for i in range(max(0, n_patients - 8)):
+        ahi = EXTRA_AHI[i % len(EXTRA_AHI)]
+        age_years = 5 + i % 5
+        male = i % 2
+        if dataset == "nch":
+            patient = str(10200 + 13 * i)
+            name = f"{patient}_{26000 + 17 * i}"
+            specs.append(
+                StudySpec("nch", name, patient, ahi, 256, (), age_years * 365, male)
+            )
+        else:
+            patient = str(300101 + i)
+            specs.append(
+                StudySpec(
+                    "chat",
+                    f"chat-baseline-{patient}",
+                    patient,
+                    ahi,
+                    200,
+                    (),
+                    age_years * 365,
+                    male,
+                )
+            )
     return specs
 
 
@@ -609,7 +659,9 @@ def _edf_channels(chans, fs: int) -> list[dict]:
     ]
 
 
-def write_raw(out: Path, minutes: int, seed: int) -> dict[str, list[Study]]:
+def write_raw(
+    out: Path, minutes: int, seed: int, patients: int = 8
+) -> dict[str, list[Study]]:
     n_epochs = minutes * 60 // EPOCH_SEC
     nch_dir = out / "raw" / "nchsdb"
     chat_dir = out / "raw" / "chat"
@@ -620,7 +672,9 @@ def write_raw(out: Path, minutes: int, seed: int) -> dict[str, list[Study]]:
 
     studies: dict[str, list[Study]] = {"nch": [], "chat": []}
     base_date = datetime(2017, 3, 4, 21, 30, 0)
-    for k, spec in enumerate(nch_specs() + chat_specs()):
+    specs = nch_specs() + chat_specs()
+    specs += extra_specs("nch", patients) + extra_specs("chat", patients)
+    for k, spec in enumerate(specs):
         rng = np.random.default_rng(seed * 1000 + k)
         study = Study(spec, make_hypnogram(n_epochs))
         place_events(study, rng)
@@ -709,20 +763,29 @@ def main():
     )
     ap.add_argument("--seed", type=int, default=598)
     ap.add_argument(
+        "--patients",
+        type=int,
+        default=8,
+        help="patients per dataset; the ones past 8 have one plain study each",
+    )
+    ap.add_argument(
         "--force", action="store_true", help="delete --out first if it exists"
     )
     args = ap.parse_args()
     if args.minutes < 5:
         ap.error("--minutes must be >= 5 so every study has sleep epochs")
+    if args.patients < 8:
+        ap.error("--patients must be >= 8 (the built-in edge cases)")
     if args.out.exists():
         if not args.force:
             ap.error(f"{args.out} exists; pass --force to replace it")
         shutil.rmtree(args.out)
 
-    studies = write_raw(args.out, args.minutes, args.seed)
+    studies = write_raw(args.out, args.minutes, args.seed, args.patients)
     manifest = {
         "minutes": args.minutes,
         "seed": args.seed,
+        "patients": args.patients,
         "studies": {
             s.spec.name: {
                 "dataset": s.spec.dataset,
