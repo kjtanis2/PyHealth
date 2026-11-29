@@ -5,9 +5,15 @@ Writes to ``--out``: ``run.json`` (settings to rebuild the split and model),
 (scores on the clean test set). ``run_ablations.py --run <out>`` then
 evaluates the same model on corrupted test windows.
 
-The default model, PyHealth's SparcNet, is a stand-in until the transformer
-of Fayyaz et al. is in PyHealth; any model that takes ``dataset`` and a
-``signal`` tensor works, given as ``--model module:ClassName``.
+The default model is :class:`~pyhealth.models.ApneaTransformer`, which
+standardizes each channel and reads the channel count from the data, so any
+``--modalities`` subset works. Any model that takes ``dataset`` and a
+``signal`` tensor can be given as ``--model module:ClassName``, for example
+``pyhealth.models:SparcNet`` (which does not normalize its input).
+
+On real NSRR data, pass ``--cache-dir`` inside storage covered by the data
+use agreement: PyHealth caches every task window there (about 50 MB per
+study), and otherwise under the user's home folder.
 
 Examples, from the repo root, after making the mock data (see README.md):
 
@@ -21,8 +27,8 @@ Examples, from the repo root, after making the mock data (see README.md):
 
     # real NCH data, studies with AHI >= 3 as in the original code
     python examples/sleep_apnea/train_eval.py --dataset nch \
-        --root /data/nchsdb --min-ahi 3 --epochs 20 \
-        --out examples/sleep_apnea/runs/nch_all
+        --root /data/nchsdb --cache-dir /data/pyhealth_cache --min-ahi 3 \
+        --epochs 20 --out /data/runs/nch_all
 """
 
 import argparse
@@ -65,6 +71,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--out", type=Path, required=True, help="Output folder.")
     p.add_argument("--dataset", choices=["chat", "nch"], default=defaults.dataset)
     p.add_argument("--root", default=None, help="Dataset root (default: mock data).")
+    p.add_argument(
+        "--cache-dir",
+        default=None,
+        help="Folder for PyHealth's processed copies of the data (default: "
+        "PyHealth's cache in the user's home folder).",
+    )
     p.add_argument(
         "--modalities", nargs="+", choices=APNEA_MODALITIES, default=defaults.modalities
     )
@@ -126,6 +138,7 @@ def main() -> None:
     config = RunConfig(
         dataset=args.dataset,
         root=root,
+        cache_dir=args.cache_dir,
         modalities=list(args.modalities),
         sampling_rate=args.sampling_rate,
         window_seconds=args.window_seconds,

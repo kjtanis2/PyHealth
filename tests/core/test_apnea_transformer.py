@@ -425,7 +425,7 @@ class TestApneaTransformer(_SeededTestCase):
     def test_channel_mismatch_and_invalid_normalization_settings(self):
         with self._dataset(3) as dataset:
             with self.assertRaisesRegex(ValueError, "num_channels"):
-                ApneaTransformer(dataset)
+                ApneaTransformer(dataset, num_channels=7)
             for kwargs, message in (
                 ({"normalize_input": 1}, "normalize_input"),
                 ({"max_normalization_windows": 0}, "max_normalization_windows"),
@@ -436,6 +436,13 @@ class TestApneaTransformer(_SeededTestCase):
                     self.assertRaisesRegex(ValueError, message),
                 ):
                     ApneaTransformer(dataset, num_channels=3, **kwargs)
+
+    def test_channels_and_length_are_read_from_the_dataset(self):
+        with self._dataset(3, 48) as dataset:
+            model = ApneaTransformer(dataset, num_patches=6)
+            self.assertEqual(model.patch_embedding.num_channels, 3)
+            self.assertEqual(model.patch_embedding.signal_length, 48)
+            self.assertEqual(model.normalization.num_channels, 3)
 
     def test_public_import(self):
         self.assertIs(ApneaTransformer, DirectApneaTransformer)

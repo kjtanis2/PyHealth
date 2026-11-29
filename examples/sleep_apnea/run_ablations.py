@@ -181,6 +181,12 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help=FILL_HELP.replace("%", "%%") + " Default: the run's ablation_fill.",
     )
+    p.add_argument(
+        "--cache-dir",
+        default=None,
+        help="Folder for PyHealth's processed copies of the data. Default: "
+        "the run's cache_dir from run.json.",
+    )
     p.add_argument("--device", default=None)
     return p.parse_args()
 
@@ -191,6 +197,8 @@ def main() -> None:
     if args.repeats < 1:
         raise SystemExit("--repeats must be at least 1.")
     config = RunConfig.load(args.run / "run.json")
+    if args.cache_dir is not None:
+        config.cache_dir = args.cache_dir
     task, train, val, test = load_splits(config)
     data = test if args.part == "test" else val
 

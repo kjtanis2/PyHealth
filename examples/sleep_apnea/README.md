@@ -73,9 +73,10 @@ from pyhealth.models import ApneaTransformer
 model = ApneaTransformer(dataset=samples)
 ```
 
-The default model takes seven channels. For samples produced with
-`SleepApneaDetection(modalities=["ecg", "spo2"])`, pass `num_channels=3`.
-Both configurations use 1,920 samples per channel by default.
+The model reads the number of channels and samples per channel from the first
+window of the dataset, so samples produced with
+`SleepApneaDetection(modalities=["ecg", "spo2"])` (3 channels) need no extra
+settings. Pass `num_channels` and `signal_length` to fix them explicitly.
 
 The model standardizes each channel before the patch projection, because the
 task keeps channels in their own units (EEG in µV, SpO2 near 97%, R-R intervals
@@ -112,7 +113,12 @@ python examples/sleep_apnea/run_ablations.py --run examples/sleep_apnea/runs/cha
 - The split is by patient. The run folder's `run.json` records the dataset, task settings, split
   seed and model, so `run_ablations.py` rebuilds exactly the same test patients.
 - The model is given as `--model module:ClassName` (with `--model-kwargs` as JSON). The default,
-  `pyhealth.models:SparcNet`, is a stand-in until the transformer of Fayyaz et al. is added.
+  `pyhealth.models:ApneaTransformer`, standardizes each channel and reads the channel count from
+  the data, so any `--modalities` subset works. `pyhealth.models:SparcNet` also runs, but does not
+  normalize its input.
+- On real NSRR data, pass `--cache-dir` to a folder covered by the data use agreement. PyHealth
+  caches every task window (about 50 MB per study); without it, the cache goes under your home
+  folder. The setting is saved in `run.json`, so `run_ablations.py` reuses it.
 - `--train-ablation SPEC` (repeatable) corrupts training batches too, e.g.
   `--train-ablation mask:spo2+ecg:0.2` to train for wearable dropouts.
 - The default ablation grid drops each modality, keeps only SpO2 and ECG (`wearable`), blanks
@@ -130,5 +136,5 @@ python examples/sleep_apnea/run_ablations.py --run examples/sleep_apnea/runs/cha
 - Numbers on the mock data only show that the pipeline runs: with 8 patients the test part has
   about 20 windows, and the validation part can have a single class, in which case AUROC is
   undefined and the last epoch's weights are kept.
-- Signals are not normalized here: channels keep their units (µV, %, seconds), so the model
-  should normalize its input.
+- The task keeps channels in their units (µV, %, seconds); `ApneaTransformer` standardizes them
+  with statistics from the training windows. Other models should normalize their input.

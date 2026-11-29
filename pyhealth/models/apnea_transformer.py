@@ -363,8 +363,11 @@ class ApneaTransformer(BaseModel):
 
     Args:
         dataset: Sample dataset with a tensor ``signal`` and one binary ``label``.
-        num_channels: Number of signal channels.
-        signal_length: Number of time samples per channel.
+        num_channels: Number of signal channels. None (the default) reads it
+            from the first window of ``dataset``, so any subset of the task's
+            modalities works without setting it.
+        signal_length: Number of time samples per channel. None (the
+            default) reads it from the first window of ``dataset``.
         num_patches: Number of equal temporal patches.
         embedding_dim: Number of features per embedded patch.
         num_heads: Number of attention heads per encoder layer.
@@ -384,7 +387,7 @@ class ApneaTransformer(BaseModel):
 
     Raises:
         ValueError: If the dataset processors or architecture settings are
-            incompatible, or the dataset's windows do not have
+            incompatible, the dataset is empty, or its windows do not have
             ``num_channels`` channels.
 
     Example:
@@ -393,14 +396,14 @@ class ApneaTransformer(BaseModel):
         >>> train, val, test = split_by_patient(  # doctest: +SKIP
         ...     samples, [0.6, 0.2, 0.2]
         ... )
-        >>> model = ApneaTransformer(train, num_channels=3)  # doctest: +SKIP
+        >>> model = ApneaTransformer(train)  # 3 channels, read from train  # doctest: +SKIP
     """
 
     def __init__(
         self,
         dataset: SampleDataset,
-        num_channels: int = 7,
-        signal_length: int = 1920,
+        num_channels: int | None = None,
+        signal_length: int | None = None,
         num_patches: int = 30,
         embedding_dim: int = 32,
         num_heads: int = 4,
@@ -434,6 +437,10 @@ class ApneaTransformer(BaseModel):
                 "max_normalization_windows must be a positive integer or None, "
                 f"got {max_normalization_windows!r}."
             )
+        if num_channels is None or signal_length is None:
+            shape = self._signal_shape(dataset)
+            num_channels = shape[0] if num_channels is None else num_channels
+            signal_length = shape[1] if signal_length is None else signal_length
 
         self.normalization = None
         if normalize_input:
@@ -463,6 +470,31 @@ class ApneaTransformer(BaseModel):
             hidden_dim=classifier_hidden_dim,
             dropout=dropout,
         )
+
+    @staticmethod
+    def _signal_shape(dataset: SampleDataset) -> tuple[int, int]:
+        """Channels and samples of the first window of ``dataset``.
+
+        Args:
+            dataset: The dataset the model is built from.
+
+        Returns:
+            ``(num_channels, signal_length)``.
+
+        Raises:
+            ValueError: If the dataset is empty or its signal is not 2-D.
+        """
+        if len(dataset) == 0:
+            raise ValueError(
+                "Cannot read num_channels and signal_length from an empty "
+                "dataset; pass them explicitly."
+            )
+        shape = tuple(torch.as_tensor(dataset[0]["signal"]).shape)
+        if len(shape) != 2:
+            raise ValueError(
+                f"Expected windows of shape (num_channels, signal_length), got {shape}."
+            )
+        return int(shape[0]), int(shape[1])
 
     @staticmethod
     def _normalization_windows(

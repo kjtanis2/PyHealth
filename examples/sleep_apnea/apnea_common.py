@@ -58,6 +58,10 @@ class RunConfig:
     Attributes:
         dataset: ``"chat"`` or ``"nch"``.
         root: Root folder of the dataset download.
+        cache_dir: Folder for PyHealth's processed copies of the dataset
+            (event table and task windows), or None for PyHealth's default
+            under the user's home folder. For real NSRR data, put it in
+            storage covered by the data use agreement.
         modalities: Task modalities, a subset of
             ``("eog", "eeg", "resp", "spo2", "co2", "ecg")``.
         sampling_rate: Task output rate in Hz.
@@ -77,6 +81,7 @@ class RunConfig:
 
     dataset: str = "chat"
     root: str = str(MOCK_ROOT / "chat")
+    cache_dir: str | None = None
     modalities: list[str] = field(
         default_factory=lambda: ["eog", "eeg", "resp", "spo2", "co2", "ecg"]
     )
@@ -86,7 +91,7 @@ class RunConfig:
     fill_missing: bool = False
     split: list[float] = field(default_factory=lambda: [0.6, 0.2, 0.2])
     seed: int = 598
-    model: str = "pyhealth.models:SparcNet"
+    model: str = "pyhealth.models:ApneaTransformer"
     model_kwargs: dict[str, Any] = field(default_factory=dict)
     batch_size: int = 64
     train_ablation: list[str] = field(default_factory=list)
@@ -132,7 +137,7 @@ def load_splits(
     if config.dataset not in DATASETS:
         raise ValueError(f"dataset must be one of {sorted(DATASETS)}.")
     task = config.task()
-    base = DATASETS[config.dataset](root=config.root)
+    base = DATASETS[config.dataset](root=config.root, cache_dir=config.cache_dir)
     samples = base.set_task(task)
     parts = split_by_patient(samples, config.split, seed=config.seed)
     for name, part in zip(("train", "validation", "test"), parts):
