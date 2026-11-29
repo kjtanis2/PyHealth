@@ -5,12 +5,16 @@ patients and model, and scores the model once per ablation condition. The
 default grid, for the run's modalities:
 
 - clean: no corruption
-- drop:M: each modality M filled with zeros
+- drop:M: each modality M replaced by the fill value
 - wearable: everything except SpO2 and ECG dropped
-- mask:spo2+ecg:R: R = 10, 25, 50% of 1 s segments of SpO2 and ECG blanked,
-  as when a wearable loses contact
+- mask:spo2+ecg:R: R = 10, 25, 50% of 1 s segments of SpO2 and ECG replaced
+  by the fill value, as when a wearable loses contact
 - noise:M:S: Gaussian noise on M at S = 10, 0, -10 dB SNR
 - permute:M: 1 s segments of M shuffled in time
+
+The fill value is each channel's training mean (``--fill mean``, taken from
+the model's stored normalization when it has one), so a removed channel looks
+average to the model; ``--fill zero`` writes 0 in the channel's units instead.
 
 Corruption is seeded by the condition and repeat, so reruns give the same
 numbers and adding conditions does not change existing ones. Stochastic
@@ -40,9 +44,12 @@ from typing import Any
 import numpy as np
 from apnea_common import (
     ABLATION_SPEC_HELP,
+    FILL_HELP,
+    FILL_MODES,
     METRICS,
     AblatedLoader,
     RunConfig,
+    ablation_fill,
     build_model,
     evaluate,
     format_table,
@@ -110,7 +117,11 @@ def summarize(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     summary = []
     for name in order:
         group = [r for r in rows if r["condition"] == name]
-        row: dict[str, Any] = {"condition": name, "repeats": len(group)}
+        row: dict[str, Any] = {
+            "condition": name,
+            "repeats": len(group),
+            "fill": group[0].get("fill", ""),
+        }
         for metric in (*METRICS, "loss"):
             values = np.array([r[metric] for r in group], dtype=float)
             row[metric] = float(np.mean(values))
@@ -164,6 +175,12 @@ def parse_args() -> argparse.Namespace:
         default="test",
         help="Patients to evaluate on (default test).",
     )
+    p.add_argument(
+        "--fill",
+        choices=FILL_MODES,
+        default=None,
+        help=FILL_HELP.replace("%", "%%") + " Default: the run's ablation_fill.",
+    )
     p.add_argument("--device", default=None)
     return p.parse_args()
 
@@ -184,7 +201,8 @@ def main() -> None:
     else:
         conditions = default_conditions(task)
     # Fail on a bad spec before spending time on evaluation.
-    ablations = {name: parse_ablations(specs, task) for name, specs in conditions}
+    for _, specs in conditions:
+        parse_ablations(specs, task)
 
     model = build_model(config, train)
     trainer = Trainer(
@@ -193,6 +211,9 @@ def main() -> None:
         device=args.device,
         enable_logging=False,
     )
+    fill_mode = args.fill or config.ablation_fill
+    fill = ablation_fill(fill_mode, model, train, config)
+    ablations = {name: parse_ablations(specs, task, fill) for name, specs in conditions}
     loader = make_loader(data, config)
 
     rows: list[dict[str, Any]] = []
@@ -202,7 +223,15 @@ def main() -> None:
             print(f"[{name}] repeat {repeat + 1}/{repeats}")
             seed = stable_seed(name, repeat)
             scores = evaluate(trainer, AblatedLoader(loader, ablations[name], seed))
-            rows.append({"condition": name, "repeat": repeat, "seed": seed, **scores})
+            rows.append(
+                {
+                    "condition": name,
+                    "repeat": repeat,
+                    "seed": seed,
+                    "fill": fill_mode,
+                    **scores,
+                }
+            )
 
     summary = summarize(rows)
     write_csv(args.run / "ablations_raw.csv", rows)
@@ -225,7 +254,7 @@ def main() -> None:
     )
     print(
         f"\n{args.part} windows: {rows[0]['n_windows']}, "
-        f"positive rate {rows[0]['positive_rate']:.3f}"
+        f"positive rate {rows[0]['positive_rate']:.3f}; fill: {fill_mode}"
     )
     print(f"Saved {args.run / 'ablations_raw.csv'} and ablations_summary.csv")
 

@@ -1,11 +1,116 @@
 """Multimodal transformer for pediatric sleep apnea detection."""
 
+from collections.abc import Iterable
+
+import numpy as np
 import torch
 from torch import nn
 
 from pyhealth.datasets import SampleDataset
 from pyhealth.models.base_model import BaseModel
 from pyhealth.processors import BinaryLabelProcessor, TensorProcessor
+
+
+class ChannelNormalization(nn.Module):
+    """Standardize each channel with fixed statistics from training windows.
+
+    The channels of a sleep study window have very different scales (EEG in
+    microvolts, SpO2 near 97 percent, R-R intervals near 0.6 seconds), so
+    without this step the channels with large values dominate the patch
+    projection. The mean and standard deviation of each channel are computed
+    once by :meth:`fit` and stored as buffers, so they are saved and loaded
+    with the model's weights and are not trained.
+
+    Args:
+        num_channels: Number of input channels.
+        eps: A channel whose standard deviation is at most ``eps`` is only
+            centered, not scaled, so a constant channel does not divide by
+            zero.
+
+    Raises:
+        ValueError: If ``num_channels`` is not a positive integer or ``eps``
+            is negative.
+
+    Example:
+        >>> norm = ChannelNormalization(num_channels=2)
+        >>> norm.fit([torch.tensor([[1.0, 3.0], [100.0, 300.0]])])
+        >>> norm(torch.tensor([[[1.0, 3.0], [100.0, 300.0]]]))
+        tensor([[[-1.,  1.],
+                 [-1.,  1.]]])
+    """
+
+    def __init__(self, num_channels: int, eps: float = 1e-6) -> None:
+        super().__init__()
+        if (
+            isinstance(num_channels, bool)
+            or not isinstance(num_channels, int)
+            or num_channels <= 0
+        ):
+            raise ValueError(
+                f"num_channels must be a positive integer, got {num_channels!r}."
+            )
+        if not eps >= 0:
+            raise ValueError(f"eps must be non-negative, got {eps!r}.")
+        self.num_channels = num_channels
+        self.eps = float(eps)
+        self.register_buffer("mean", torch.zeros(1, num_channels, 1))
+        self.register_buffer("std", torch.ones(1, num_channels, 1))
+
+    @torch.no_grad()
+    def fit(self, signals: Iterable[torch.Tensor]) -> None:
+        """Set the statistics from windows of shape ``(num_channels, n_times)``.
+
+        Args:
+            signals: Windows, or batches of shape
+                ``(batch_size, num_channels, n_times)``.
+
+        Raises:
+            ValueError: If a window has the wrong number of channels or no
+                window is given.
+        """
+        count = 0
+        total = torch.zeros(self.num_channels, dtype=torch.float64)
+        squares = torch.zeros(self.num_channels, dtype=torch.float64)
+        for signal in signals:
+            values = torch.as_tensor(signal, dtype=torch.float64)
+            if values.ndim == 2:
+                values = values.unsqueeze(0)
+            if values.ndim != 3 or values.shape[1] != self.num_channels:
+                raise ValueError(
+                    f"Expected windows with {self.num_channels} channels, got "
+                    f"shape {tuple(signal.shape)}; set num_channels to match "
+                    "the task's channels."
+                )
+            values = values.transpose(0, 1).reshape(self.num_channels, -1)
+            count += values.shape[1]
+            total += values.sum(dim=1)
+            squares += values.square().sum(dim=1)
+        if count == 0:
+            raise ValueError("Normalization needs at least one window to fit.")
+        mean = total / count
+        std = (squares / count - mean.square()).clamp(min=0).sqrt()
+        std = torch.where(std > self.eps, std, torch.ones_like(std))
+        self.mean.copy_(mean.view(1, -1, 1))
+        self.std.copy_(std.view(1, -1, 1))
+
+    def forward(self, signal: torch.Tensor) -> torch.Tensor:
+        """Return ``(signal - mean) / std`` per channel.
+
+        Args:
+            signal: Tensor of shape ``(batch_size, num_channels, n_times)``.
+
+        Returns:
+            The standardized tensor, of the same shape.
+
+        Raises:
+            ValueError: If the tensor rank or channel count is invalid.
+        """
+        if signal.ndim != 3 or signal.shape[1] != self.num_channels:
+            raise ValueError(
+                f"Expected signal shape (batch_size, {self.num_channels}, "
+                f"n_times), got {tuple(signal.shape)}."
+            )
+        return (signal - self.mean) / self.std
 
 
 class PatchEmbedding(nn.Module):
@@ -268,9 +373,27 @@ class ApneaTransformer(BaseModel):
         classifier_hidden_dim: Hidden dimension of the classification head.
         dropout: Dropout probability in the encoder and classification head.
         use_positional_embedding: Whether to learn an embedding per patch position.
+        normalize_input: Whether to standardize each channel before the patch
+            projection, with a mean and standard deviation computed from
+            ``dataset`` when the model is built (see
+            :class:`ChannelNormalization`). Build the model from the training
+            split so that no test window shapes the statistics.
+        max_normalization_windows: Largest number of windows, spaced evenly
+            through ``dataset``, used to compute the statistics; None uses
+            all of them.
 
     Raises:
-        ValueError: If the dataset processors or architecture settings are incompatible.
+        ValueError: If the dataset processors or architecture settings are
+            incompatible, or the dataset's windows do not have
+            ``num_channels`` channels.
+
+    Example:
+        >>> task = SleepApneaDetection(modalities=["spo2", "ecg"])
+        >>> samples = dataset.set_task(task)  # doctest: +SKIP
+        >>> train, val, test = split_by_patient(  # doctest: +SKIP
+        ...     samples, [0.6, 0.2, 0.2]
+        ... )
+        >>> model = ApneaTransformer(train, num_channels=3)  # doctest: +SKIP
     """
 
     def __init__(
@@ -286,6 +409,8 @@ class ApneaTransformer(BaseModel):
         classifier_hidden_dim: int = 64,
         dropout: float = 0.25,
         use_positional_embedding: bool = False,
+        normalize_input: bool = True,
+        max_normalization_windows: int | None = 10_000,
     ) -> None:
         super().__init__(dataset=dataset)
         if "signal" not in dataset.input_schema or not isinstance(
@@ -295,7 +420,27 @@ class ApneaTransformer(BaseModel):
         if set(dataset.output_schema) != {"label"} or not isinstance(
             dataset.output_processors.get("label"), BinaryLabelProcessor
         ):
-            raise ValueError("ApneaTransformer requires one binary output named 'label'.")
+            raise ValueError(
+                "ApneaTransformer requires one binary output named 'label'."
+            )
+        if not isinstance(normalize_input, bool):
+            raise ValueError("normalize_input must be a boolean.")
+        if max_normalization_windows is not None and (
+            isinstance(max_normalization_windows, bool)
+            or not isinstance(max_normalization_windows, int)
+            or max_normalization_windows <= 0
+        ):
+            raise ValueError(
+                "max_normalization_windows must be a positive integer or None, "
+                f"got {max_normalization_windows!r}."
+            )
+
+        self.normalization = None
+        if normalize_input:
+            self.normalization = ChannelNormalization(num_channels)
+            self.normalization.fit(
+                self._normalization_windows(dataset, max_normalization_windows)
+            )
 
         self.patch_embedding = PatchEmbedding(
             num_channels=num_channels,
@@ -318,6 +463,27 @@ class ApneaTransformer(BaseModel):
             hidden_dim=classifier_hidden_dim,
             dropout=dropout,
         )
+
+    @staticmethod
+    def _normalization_windows(
+        dataset: SampleDataset, max_windows: int | None
+    ) -> Iterable[torch.Tensor]:
+        """Yield the signals of evenly spaced windows of ``dataset``.
+
+        Args:
+            dataset: The dataset the model is built from.
+            max_windows: Largest number of windows to yield; None for all.
+
+        Yields:
+            Signal tensors of shape ``(num_channels, n_times)``.
+        """
+        n = len(dataset)
+        if max_windows is None or max_windows >= n:
+            indices = range(n)
+        else:
+            indices = np.unique(np.linspace(0, n - 1, max_windows).round().astype(int))
+        for index in indices:
+            yield dataset[int(index)]["signal"]
 
     def forward(
         self,
@@ -349,6 +515,8 @@ class ApneaTransformer(BaseModel):
         signal = signal.to(
             device=self.device, dtype=self.patch_embedding.projection.weight.dtype
         )
+        if self.normalization is not None:
+            signal = self.normalization(signal)
         patches = self.patch_embedding(signal)
         logits = self.classification_head(self.encoder(patches))
         processor = self.label_processor
@@ -360,7 +528,9 @@ class ApneaTransformer(BaseModel):
                     f"got {tuple(label.shape)}."
                 )
             if not label.is_floating_point():
-                raise TypeError("label must be a floating-point tensor of binary targets.")
+                raise TypeError(
+                    "label must be a floating-point tensor of binary targets."
+                )
             y_true = label.to(self.device)
             results["loss"] = processor.loss(logits, y_true)
             results["y_true"] = y_true

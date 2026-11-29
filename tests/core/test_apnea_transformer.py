@@ -12,9 +12,12 @@ from pyhealth.datasets import SampleDataset, create_sample_dataset, get_dataload
 from pyhealth.models import ApneaTransformer
 from pyhealth.models.apnea_transformer import (
     ApneaClassificationHead,
-    ApneaTransformer as DirectApneaTransformer,
     ApneaTransformerEncoder,
+    ChannelNormalization,
     PatchEmbedding,
+)
+from pyhealth.models.apnea_transformer import (
+    ApneaTransformer as DirectApneaTransformer,
 )
 from pyhealth.tasks.sleep_apnea_detection import SleepApneaDetection
 
@@ -42,6 +45,51 @@ class _SeededTestCase(unittest.TestCase):
             with self.subTest(kwargs=kwargs):
                 with self.assertRaisesRegex(ValueError, message):
                     model(**kwargs)
+
+
+class TestChannelNormalization(_SeededTestCase):
+    def test_fit_matches_per_channel_statistics(self):
+        windows = [torch.randn(3, 50) * torch.tensor([[1000.0], [1.0], [0.01]])]
+        windows.append(torch.randn(2, 3, 50) + torch.tensor([[97.0], [0.0], [5.0]]))
+        norm = ChannelNormalization(3)
+        norm.fit(windows)
+        values = torch.cat([windows[0].unsqueeze(0), windows[1]]).double()
+        values = values.transpose(0, 1).reshape(3, -1)
+        torch.testing.assert_close(norm.mean.view(-1).double(), values.mean(dim=1))
+        torch.testing.assert_close(
+            norm.std.view(-1).double(), values.std(dim=1, unbiased=False)
+        )
+        out = norm(torch.cat([windows[0].unsqueeze(0), windows[1]]))
+        flat = out.transpose(0, 1).reshape(3, -1)
+        torch.testing.assert_close(flat.mean(dim=1), torch.zeros(3), atol=1e-4, rtol=0)
+        torch.testing.assert_close(
+            flat.std(dim=1, unbiased=False), torch.ones(3), atol=1e-4, rtol=0
+        )
+
+    def test_constant_channel_is_centered_not_scaled(self):
+        window = torch.stack([torch.full((40,), 97.0), torch.randn(40)])
+        norm = ChannelNormalization(2)
+        norm.fit([window])
+        self.assertEqual(norm.std[0, 0, 0].item(), 1.0)
+        out = norm(window.unsqueeze(0))
+        self.assertTrue(torch.isfinite(out).all())
+        self.assertTrue(torch.all(out[0, 0] == 0))
+
+    def test_invalid_settings_and_inputs(self):
+        self.assert_invalid_settings(
+            ChannelNormalization,
+            [
+                ({"num_channels": 0}, "num_channels"),
+                ({"num_channels": 2, "eps": -1}, "eps"),
+            ],
+        )
+        norm = ChannelNormalization(3)
+        with self.assertRaisesRegex(ValueError, "3 channels"):
+            norm.fit([torch.randn(2, 10)])
+        with self.assertRaisesRegex(ValueError, "at least one window"):
+            norm.fit([])
+        with self.assertRaisesRegex(ValueError, "Expected signal shape"):
+            norm(torch.randn(4, 2, 10))
 
 
 class TestPatchEmbedding(_SeededTestCase):
@@ -284,6 +332,110 @@ class TestApneaTransformer(_SeededTestCase):
             for key in first:
                 torch.testing.assert_close(first[key], second[key], rtol=0, atol=0)
                 torch.testing.assert_close(first[key], labeled[key], rtol=0, atol=0)
+
+    def _signal_dataset(self, signals):
+        samples = [
+            {
+                "patient_id": f"p{i}",
+                "record_id": f"r{i}",
+                "signal": signal,
+                "label": i % 2,
+            }
+            for i, signal in enumerate(signals)
+        ]
+        return create_sample_dataset(
+            samples=samples,
+            input_schema=SleepApneaDetection.input_schema,
+            output_schema=SleepApneaDetection.output_schema,
+            in_memory=False,
+        )
+
+    def test_normalization_fitted_from_dataset_and_saved(self):
+        scale = torch.tensor([[1000.0], [1.0], [0.01]])
+        shift = torch.tensor([[0.0], [97.0], [0.6]])
+        signals = [torch.randn(3, 1920) * scale + shift for _ in range(4)]
+        with self._signal_dataset(signals) as dataset:
+            model = ApneaTransformer(dataset, num_channels=3)
+            values = torch.stack(signals).transpose(0, 1).reshape(3, -1).double()
+            torch.testing.assert_close(
+                model.normalization.mean.view(-1).double(),
+                values.mean(dim=1),
+                rtol=1e-5,
+                atol=1e-4,
+            )
+            torch.testing.assert_close(
+                model.normalization.std.view(-1).double(),
+                values.std(dim=1, unbiased=False),
+                rtol=1e-5,
+                atol=1e-6,
+            )
+            state = model.state_dict()
+            self.assertIn("normalization.mean", state)
+            self.assertIn("normalization.std", state)
+            self.assertNotIn("normalization.mean", dict(model.named_parameters()))
+
+    def test_predictions_do_not_depend_on_channel_units(self):
+        base = [torch.randn(3, 1920) for _ in range(4)]
+        scale = torch.tensor([[1000.0], [1.0], [0.01]])
+        shift = torch.tensor([[0.0], [97.0], [0.6]])
+        outputs = []
+        for transform in (lambda x: x, lambda x: x * scale + shift):
+            with self._signal_dataset([transform(x) for x in base]) as dataset:
+                torch.manual_seed(7)
+                model = ApneaTransformer(dataset, num_channels=3).eval()
+                with torch.inference_mode():
+                    signal = torch.stack([transform(x) for x in base])
+                    outputs.append(model(signal=signal)["logit"])
+        torch.testing.assert_close(outputs[0], outputs[1], rtol=1e-4, atol=1e-4)
+
+    def test_normalization_restored_from_checkpoint(self):
+        first = [torch.randn(7, 1920) * 50 + 10 for _ in range(4)]
+        second = [torch.randn(7, 1920) for _ in range(4)]
+        with (
+            self._signal_dataset(first) as train,
+            self._signal_dataset(second) as other,
+        ):
+            model = ApneaTransformer(train)
+            restored = ApneaTransformer(other)
+            self.assertFalse(
+                torch.allclose(restored.normalization.mean, model.normalization.mean)
+            )
+            restored.load_state_dict(model.state_dict(), strict=True)
+            torch.testing.assert_close(
+                restored.normalization.mean, model.normalization.mean
+            )
+            torch.testing.assert_close(
+                restored.normalization.std, model.normalization.std
+            )
+
+    def test_normalization_can_be_disabled_or_subsampled(self):
+        signals = [torch.full((3, 1920), float(i)) for i in range(4)]
+        with self._signal_dataset(signals) as dataset:
+            disabled = ApneaTransformer(dataset, num_channels=3, normalize_input=False)
+            self.assertIsNone(disabled.normalization)
+            self.assertNotIn("normalization.mean", disabled.state_dict())
+            # Two evenly spaced windows of four: the first (0) and last (3).
+            subsampled = ApneaTransformer(
+                dataset, num_channels=3, max_normalization_windows=2
+            )
+            torch.testing.assert_close(
+                subsampled.normalization.mean.view(-1), torch.full((3,), 1.5)
+            )
+
+    def test_channel_mismatch_and_invalid_normalization_settings(self):
+        with self._dataset(3) as dataset:
+            with self.assertRaisesRegex(ValueError, "num_channels"):
+                ApneaTransformer(dataset)
+            for kwargs, message in (
+                ({"normalize_input": 1}, "normalize_input"),
+                ({"max_normalization_windows": 0}, "max_normalization_windows"),
+                ({"max_normalization_windows": True}, "max_normalization_windows"),
+            ):
+                with (
+                    self.subTest(kwargs=kwargs),
+                    self.assertRaisesRegex(ValueError, message),
+                ):
+                    ApneaTransformer(dataset, num_channels=3, **kwargs)
 
     def test_public_import(self):
         self.assertIs(ApneaTransformer, DirectApneaTransformer)

@@ -1,5 +1,6 @@
 """Signal ablations for SleepApneaDetection, on small synthetic tensors."""
 
+import math
 import unittest
 
 import torch
@@ -113,6 +114,33 @@ class TestDropModalities(unittest.TestCase):
         self.assertTrue(torch.all(out[:, ECG] == -1.0))
         self.assertTrue(torch.equal(out[:, SPO2], make_batch()[:, SPO2]))
 
+    def test_per_channel_fill_uses_each_channels_value(self) -> None:
+        # resp, spo2, ecg_rri, ecg_r_amplitude, e.g. training means
+        means = torch.tensor([-0.9, 97.5, 0.65, 950.5])
+        out = DropModalities(TASK, ["spo2", "ecg"], fill_value=means)(make_batch())
+        self.assertTrue(torch.all(out[:, SPO2] == 97.5))
+        self.assertTrue(torch.all(out[:, 2] == 0.65))
+        self.assertTrue(torch.all(out[:, 3] == 950.5))
+        self.assertTrue(torch.equal(out[:, RESP], make_batch()[:, RESP]))
+
+    def test_fill_accepts_a_list_or_a_model_style_buffer(self) -> None:
+        values = [1.0, 2.0, 3.0, 4.0]
+        buffer = torch.tensor(values).view(1, 4, 1)  # like normalization.mean
+        for fill in (values, buffer):
+            with self.subTest(fill=type(fill).__name__):
+                out = DropModalities(TASK, ["spo2"], fill_value=fill)(make_batch())
+                self.assertTrue(torch.all(out[:, SPO2] == 2.0))
+
+    def test_rejects_wrong_length_or_non_finite_fill(self) -> None:
+        for fill in (
+            [1.0, 2.0],
+            torch.zeros(2, 4, 1),
+            float("nan"),
+            [0, 0, 0, math.inf],
+        ):
+            with self.subTest(fill=fill), self.assertRaises(ValueError):
+                DropModalities(TASK, ["spo2"], fill_value=fill)
+
 
 class TestMaskSegments(unittest.TestCase):
     """MaskSegments blanks whole segments at the requested rate."""
@@ -137,6 +165,21 @@ class TestMaskSegments(unittest.TestCase):
         x = make_batch()
         self.assertTrue(torch.equal(MaskSegments(TASK, ["spo2"], 0.0)(x), x))
         self.assertTrue(torch.all(MaskSegments(TASK, ["spo2"], 1.0)(x)[:, SPO2] == 0))
+
+    def test_per_channel_fill_in_masked_segments_only(self) -> None:
+        x = make_batch()
+        means = torch.tensor([-0.9, 97.5, 0.65, 950.5])
+        mask = MaskSegments(TASK, ["spo2", "ecg"], 0.3, fill_value=means)
+        out = mask(x, seeded())
+        for channel, value in ((SPO2, 97.5), (2, 0.65), (3, 950.5)):
+            filled = out[:, channel] == value
+            # 3 of 10 one-second segments (8 samples each) per window
+            self.assertTrue(torch.all(filled.sum(dim=1) == 24))
+            self.assertTrue(
+                torch.equal(out[:, channel][~filled], x[:, channel][~filled])
+            )
+        # Both ECG channels are filled in the same segments.
+        self.assertTrue(torch.equal(out[:, 2] == 0.65, out[:, 3] == 950.5))
 
 
 class TestAddNoise(unittest.TestCase):
