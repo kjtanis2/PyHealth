@@ -52,10 +52,6 @@ healthylaife. `Multimodal Sleep Apnea Detection with Missing or Noisy Modality
 the source of the ported preprocessing and apnea and hypopnea event names. It
 names no paper; the same group hosts the code of the paper above.
 
-Goyal, D., Raj, D. and Pal, M. `Breaking Neural Barriers with Transformers
-Replacing RNN and CNN <https://doi.org/10.21467/proceedings.7.6.51>`_. AIJR
-Proceedings 7(6):451-457, 2025.
-
 .. autoclass:: pyhealth.tasks.SleepApneaDetection
     :members:
     :undoc-members:

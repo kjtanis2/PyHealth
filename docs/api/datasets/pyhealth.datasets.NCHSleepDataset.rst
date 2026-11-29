@@ -24,7 +24,8 @@ Source: `NSRR nchsdb <https://sleepdata.org/datasets/nchsdb>`_, described in
 `Lee et al., Scientific Data 9:421, 2022
 <https://doi.org/10.1038/s41597-022-01545-6>`_
 
-The paper reproduced with this dataset, and the code its preprocessing is ported from:
+The paper reproduced with this dataset, and the code its preprocessing is
+ported from:
 
 Fayyaz, H., Strang, A. and Beheshti, R. `Bringing At-home Pediatric Sleep
 Apnea Testing Closer to Reality: A Multi-modal Transformer Approach
@@ -35,10 +36,6 @@ healthylaife. `Multimodal Sleep Apnea Detection with Missing or Noisy Modality
 <https://github.com/healthylaife/apnea-missing-modality>`_. Code repository,
 the source of the ported preprocessing and apnea and hypopnea event names. It
 names no paper; the same group hosts the code of the paper above.
-
-Goyal, D., Raj, D. and Pal, M. `Breaking Neural Barriers with Transformers
-Replacing RNN and CNN <https://doi.org/10.21467/proceedings.7.6.51>`_. AIJR
-Proceedings 7(6):451-457, 2025.
 
 API Reference
 -------------

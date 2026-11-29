@@ -1,5 +1,16 @@
 r"""Train a sleep apnea model on NCH or CHAT and score it on the test patients.
 
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+
 Writes to ``--out``: ``run.json`` (settings to rebuild the split and model),
 ``best.ckpt`` (weights with the best validation AUROC) and ``test_metrics.json``
 (scores on the clean test set). ``run_ablations.py --run <out>`` then

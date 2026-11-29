@@ -1,5 +1,16 @@
 """NCH Sleep DataBank: pediatric polysomnography from NSRR.
 
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+
 Clinical sleep studies (polysomnography, PSG) recorded at Nationwide
 Children's Hospital (Columbus, Ohio): 3,984 studies of 3,673 patients,
 mostly children. Each study is an EDF recording of EEG, EOG,
@@ -13,20 +24,12 @@ References:
     - Lee, H. et al. "A large collection of real-world pediatric sleep
       studies." Scientific Data 9, 421 (2022).
       https://doi.org/10.1038/s41597-022-01545-6
-    - Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric
-      Sleep Apnea Testing Closer to Reality: A Multi-modal Transformer
-      Approach." Proceedings of the Machine Learning for Healthcare
-      Conference, PMLR 219:167-185, 2023.
-      https://proceedings.mlr.press/v219/fayyaz23a.html
-      The paper reproduced with this dataset.
     - healthylaife. "Multimodal Sleep Apnea Detection with Missing or Noisy
-      Modality." Code repository, https://github.com/healthylaife/apnea-missing-modality
-      (it names no paper; the same group hosts the code of the paper
-      above). The source of the ported preprocessing; its apnea and
-      hypopnea vocabulary is kept here.
-    - Goyal, D., Raj, D. and Pal, M. "Breaking Neural Barriers with
-      Transformers Replacing RNN and CNN." AIJR Proceedings 7(6):451-457,
-      2025. https://doi.org/10.21467/proceedings.7.6.51
+      Modality." Code repository,
+      https://github.com/healthylaife/apnea-missing-modality (it names no
+      paper; the same group hosts the code of the paper in the header).
+      The source of the ported preprocessing; its apnea and hypopnea
+      vocabulary is kept here.
     - Dataset: https://sleepdata.org/datasets/nchsdb
 """
 
@@ -250,10 +253,10 @@ class NCHSleepDataset(BaseDataset):
 
     Examples:
         >>> from pyhealth.datasets import NCHSleepDataset
-        >>> dataset = NCHSleepDataset(root="/path/to/nchsdb")
-        >>> dataset.stats()
-        >>> patient = dataset.get_patient(dataset.unique_patient_ids[0])
-        >>> study = patient.get_events("studies")[0]
+        >>> dataset = NCHSleepDataset(root="/path/to/nchsdb")  # doctest: +SKIP
+        >>> dataset.stats()  # doctest: +SKIP
+        >>> patient = dataset.get_patient("10012")  # doctest: +SKIP
+        >>> study = patient.get_events("studies")[0]  # doctest: +SKIP
         >>> study.signal_file, study.ahi  # doctest: +SKIP
     """
 

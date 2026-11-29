@@ -1,5 +1,16 @@
 """CHAT: Childhood Adenotonsillectomy Trial sleep studies from NSRR.
 
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+
 A randomized trial of children aged 5 to 9.9 years with mild to moderate
 obstructive sleep apnea: early adenotonsillectomy against watchful waiting
 with supportive care. Each child had a baseline polysomnography (PSG) and,
@@ -13,20 +24,12 @@ References:
     - Marcus, C. L. et al. "A randomized trial of adenotonsillectomy for
       childhood sleep apnea." New England Journal of Medicine 368(25),
       2366-2376 (2013). https://doi.org/10.1056/NEJMoa1215881
-    - Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric
-      Sleep Apnea Testing Closer to Reality: A Multi-modal Transformer
-      Approach." Proceedings of the Machine Learning for Healthcare
-      Conference, PMLR 219:167-185, 2023.
-      https://proceedings.mlr.press/v219/fayyaz23a.html
-      The paper reproduced with this dataset.
     - healthylaife. "Multimodal Sleep Apnea Detection with Missing or Noisy
-      Modality." Code repository, https://github.com/healthylaife/apnea-missing-modality
-      (it names no paper; the same group hosts the code of the paper
-      above). The source of the ported preprocessing; it uses the baseline
+      Modality." Code repository,
+      https://github.com/healthylaife/apnea-missing-modality (it names no
+      paper; the same group hosts the code of the paper in the header).
+      The source of the ported preprocessing; it uses the baseline
       studies, and its apnea and hypopnea vocabulary is kept here.
-    - Goyal, D., Raj, D. and Pal, M. "Breaking Neural Barriers with
-      Transformers Replacing RNN and CNN." AIJR Proceedings 7(6):451-457,
-      2025. https://doi.org/10.21467/proceedings.7.6.51
     - Dataset: https://sleepdata.org/datasets/chat
 """
 
@@ -281,9 +284,9 @@ class CHATDataset(BaseDataset):
 
     Examples:
         >>> from pyhealth.datasets import CHATDataset
-        >>> dataset = CHATDataset(root="/path/to/chat")
-        >>> dataset.stats()
-        >>> patient = dataset.get_patient(dataset.unique_patient_ids[0])
+        >>> dataset = CHATDataset(root="/path/to/chat")  # doctest: +SKIP
+        >>> dataset.stats()  # doctest: +SKIP
+        >>> patient = dataset.get_patient("300001")  # doctest: +SKIP
         >>> [s.visit for s in patient.get_events("studies")]  # doctest: +SKIP
         ['baseline', 'followup']
     """

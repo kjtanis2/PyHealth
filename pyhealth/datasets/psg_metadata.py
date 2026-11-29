@@ -1,5 +1,16 @@
 """Shared helpers for indexing sleep studies (polysomnography).
 
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+
 Description: ``NCHSleepDataset`` and ``CHATDataset`` both describe each study
     by its EDF header (sampling rate, duration, channels) and by an
     apnea-hypopnea index counted from its scored annotations. Their files

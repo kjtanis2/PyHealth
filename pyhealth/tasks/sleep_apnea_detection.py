@@ -1,5 +1,16 @@
 """Sleep apnea detection on pediatric polysomnography (NCH and CHAT).
 
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+
 Each sleep study is cut into 30 second windows. A window is labelled 1 when
 an apnea or a hypopnea was scored during it, and windows scored as wake are
 left out. Every window holds one channel per modality (EOG, EEG, airflow,
@@ -13,14 +24,6 @@ code of the same group (``data/nch/preprocessing.py``,
 separate repository from the paper's own code.
 
 References:
-    - Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric
-      Sleep Apnea Testing Closer to Reality: A Multi-modal Transformer
-      Approach." Proceedings of the Machine Learning for Healthcare
-      Conference, PMLR 219:167-185, 2023.
-      https://proceedings.mlr.press/v219/fayyaz23a.html
-    - Goyal, D., Raj, D. and Pal, M. "Breaking Neural Barriers with
-      Transformers Replacing RNN and CNN." AIJR Proceedings 7(6):451-457,
-      2025. https://doi.org/10.21467/proceedings.7.6.51
     - healthylaife. "Multimodal Sleep Apnea Detection with Missing or Noisy
       Modality." Code repository, the source of the ported preprocessing
       (it names no paper).

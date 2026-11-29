@@ -1,4 +1,16 @@
-"""NCHSleepDataset, on small synthetic EDF and annotation files."""
+"""NCHSleepDataset, on small synthetic EDF and annotation files.
+
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+"""
 
 import tempfile
 import unittest
@@ -6,6 +18,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
+import pytest
 
 from pyhealth.datasets import NCHSleepDataset
 from pyhealth.datasets.metadata_csv import resolve_metadata_root
@@ -309,6 +322,9 @@ class TestNCHMetadata(_TempDir):
         self.assertTrue(metadata_root.is_relative_to(home))
 
 
+# About 2 s: the one shared dataset load starts PyHealth's worker
+# processes. Deselect with ``pytest -m 'not slow'``.
+@pytest.mark.slow
 class TestNCHEndToEnd(unittest.TestCase):
     """Loads the dataset once for all tests: loading starts worker processes."""
 

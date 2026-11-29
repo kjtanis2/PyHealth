@@ -1,5 +1,16 @@
 """Signal ablations for SleepApneaDetection windows.
 
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+
 Corrupt the windows of :class:`~pyhealth.tasks.SleepApneaDetection` one
 modality at a time, to measure how much a model relies on each modality and
 how it copes with the signal quality of an at-home wearable:
@@ -27,16 +38,6 @@ the default fill of 0 is a reading of zero, which for SpO2 (near 97) is far
 outside anything recorded. To make a removed channel look average to a
 model that standardizes its input, pass each channel's training mean as the
 fill value, for example ``ApneaTransformer``'s ``normalization.mean``.
-
-References:
-    - Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric
-      Sleep Apnea Testing Closer to Reality: A Multi-modal Transformer
-      Approach." Proceedings of the Machine Learning for Healthcare
-      Conference, PMLR 219:167-185, 2023.
-      https://proceedings.mlr.press/v219/fayyaz23a.html
-    - Goyal, D., Raj, D. and Pal, M. "Breaking Neural Barriers with
-      Transformers Replacing RNN and CNN." AIJR Proceedings 7(6):451-457,
-      2025. https://doi.org/10.21467/proceedings.7.6.51
 """
 
 import math

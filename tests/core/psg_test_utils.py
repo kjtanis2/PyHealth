@@ -1,4 +1,16 @@
-"""Small synthetic sleep study files for the NCH, CHAT and apnea task tests."""
+"""Small synthetic sleep study files for the NCH, CHAT and apnea task tests.
+
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+"""
 
 from pathlib import Path
 

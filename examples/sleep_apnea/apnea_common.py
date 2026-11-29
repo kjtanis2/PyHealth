@@ -1,5 +1,16 @@
 """Shared setup for the sleep apnea training, evaluation and ablation scripts.
 
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+
 ``train_eval.py`` writes a ``run.json`` with everything needed to rebuild a
 run (dataset, task settings, split, model), and ``run_ablations.py`` reads it
 back, so both scripts see the same patients in the same split.

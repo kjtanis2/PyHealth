@@ -1,6 +1,17 @@
 #!/usr/bin/env python
 """Mock NCH and CHAT sleep studies, for NCHSleepDataset and CHATDataset.
 
+Contributors:
+    Kyle Tanis (kjtanis2@illinois.edu)
+    Emma Kong (ekong5@illinois.edu)
+    Irfan Hussain (irfanh2@illinois.edu)
+
+Paper:
+    Fayyaz, H., Strang, A. and Beheshti, R. "Bringing At-home Pediatric Sleep
+    Apnea Testing Closer to Reality: A Multi-modal Transformer Approach."
+    Proceedings of the Machine Learning for Healthcare Conference, PMLR
+    219:167-185, 2023. https://proceedings.mlr.press/v219/fayyaz23a.html
+
 What it shows: the on-disk layout that :class:`~pyhealth.datasets.NCHSleepDataset`
 and :class:`~pyhealth.datasets.CHATDataset` read, filled with synthetic sleep
 studies that :class:`~pyhealth.tasks.SleepApneaDetection` can run on.
