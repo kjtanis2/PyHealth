@@ -69,6 +69,9 @@ class RunConfig:
         min_ahi: Leave out studies with a lower apnea-hypopnea index.
         fill_missing: Fill missing modalities with zeros instead of
             skipping the study.
+        require_modalities: Skip studies lacking any of these modalities,
+            even ones not in ``modalities``, so several modality sets keep
+            the same studies; see ``SleepApneaDetection``.
         split: Train, validation and test shares of the patients.
         seed: Seed of the patient split and of training.
         model: Model class as ``"module:ClassName"``.
@@ -89,6 +92,7 @@ class RunConfig:
     window_seconds: int = 30
     min_ahi: float | None = None
     fill_missing: bool = False
+    require_modalities: list[str] = field(default_factory=list)
     split: list[float] = field(default_factory=lambda: [0.6, 0.2, 0.2])
     seed: int = 598
     model: str = "pyhealth.models:ApneaTransformer"
@@ -114,6 +118,7 @@ class RunConfig:
             window_seconds=self.window_seconds,
             min_ahi=self.min_ahi,
             fill_missing=self.fill_missing,
+            require_modalities=self.require_modalities,
         )
 
 

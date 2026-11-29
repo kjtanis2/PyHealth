@@ -16,9 +16,9 @@ Each setting is trained with several seeds (``--seeds``). For a seed, every
 setting splits the same patients 60/20/20 into train, validation and test,
 so settings are compared on the same test patients, and a child's baseline
 and follow-up studies stay in the same part. The weights of the epoch with
-the best validation ROC AUC are kept. A study without some channel keeps its
-other channels, with the missing modality filled with zeros
-(``fill_missing=True``), so every setting sees the same studies. Windows are
+the best validation ROC AUC are kept. A study that lacks any modality is
+left out of every setting (``require_modalities``), so every setting sees
+the same studies and no channel is filled with zeros. Windows are
 labelled 1 when an apnea or hypopnea covers at least one second of them;
 wake windows are left out. The steps are in ``modality_ablation.py`` and
 ``apnea_common.py`` next to this script;
@@ -41,39 +41,40 @@ How to run, from the PyHealth repo root::
         --epochs 20 --seeds 0 1 2
 
 Results on the synthetic data (defaults: 20 patients, 10 minute studies,
-10 epochs, seeds 0-2, 4 test patients per seed; mean +/- standard deviation
-over seeds)::
+10 epochs, seeds 0-2; 19 patients are used, since one study has no CO2 and
+is left out of every setting, so 4 test patients per seed; mean +/- standard
+deviation over seeds)::
 
    ablation         setting            roc_auc          pr_auc           f1
    ---------------  -----------------  ---------------  ---------------  ---------------
-   feature set      all                0.948 +/- 0.042  0.843 +/- 0.126  0.808 +/- 0.057
-   feature set      cardiorespiratory  0.958 +/- 0.050  0.851 +/- 0.177  0.839 +/- 0.109
-   feature set      wearable           0.947 +/- 0.026  0.855 +/- 0.080  0.778 +/- 0.025
-   feature set      spo2               0.914 +/- 0.022  0.812 +/- 0.056  0.699 +/- 0.098
-   feature set      ecg                0.903 +/- 0.069  0.840 +/- 0.079  0.738 +/- 0.036
-   feature set      resp               0.965 +/- 0.038  0.957 +/- 0.040  0.775 +/- 0.261
-   missing at test  all without eog    0.948 +/- 0.041  0.837 +/- 0.132  0.807 +/- 0.061
-   missing at test  all without eeg    0.947 +/- 0.039  0.837 +/- 0.122  0.772 +/- 0.048
-   missing at test  all without resp   0.947 +/- 0.037  0.812 +/- 0.139  0.717 +/- 0.055
-   missing at test  all without spo2   0.905 +/- 0.033  0.817 +/- 0.085  0.529 +/- 0.142
-   missing at test  all without co2    0.914 +/- 0.049  0.797 +/- 0.125  0.698 +/- 0.048
-   missing at test  all without ecg    0.942 +/- 0.037  0.848 +/- 0.108  0.791 +/- 0.058
+   feature set      all                0.994 +/- 0.008  0.969 +/- 0.038  0.895 +/- 0.049
+   feature set      cardiorespiratory  0.998 +/- 0.003  0.990 +/- 0.015  0.865 +/- 0.068
+   feature set      wearable           0.976 +/- 0.020  0.921 +/- 0.050  0.799 +/- 0.083
+   feature set      spo2               0.937 +/- 0.017  0.867 +/- 0.011  0.814 +/- 0.020
+   feature set      ecg                0.949 +/- 0.033  0.789 +/- 0.152  0.722 +/- 0.079
+   feature set      resp               1.000 +/- 0.000  1.000 +/- 0.000  0.967 +/- 0.024
+   missing at test  all without eog    0.995 +/- 0.006  0.971 +/- 0.035  0.929 +/- 0.070
+   missing at test  all without eeg    0.993 +/- 0.007  0.966 +/- 0.037  0.910 +/- 0.034
+   missing at test  all without resp   0.990 +/- 0.007  0.960 +/- 0.032  0.780 +/- 0.166
+   missing at test  all without spo2   0.992 +/- 0.006  0.971 +/- 0.021  0.909 +/- 0.065
+   missing at test  all without co2    0.776 +/- 0.049  0.616 +/- 0.060  0.515 +/- 0.038
+   missing at test  all without ecg    0.993 +/- 0.008  0.965 +/- 0.043  0.885 +/- 0.050
 
 Findings, on the synthetic data:
 
-- The SpO2 + ECG wearable set (ROC AUC 0.95) matched the full montage
-  (0.95), and the cardiorespiratory set (0.96) and airflow alone (0.97) did
-  as well or slightly better. SpO2 alone (0.91) and ECG alone (0.90) trail,
-  so on these studies the two wearable signals together recover what either
-  one misses.
-- The full-montage model leans on SpO2: removing it at test time lowers
-  ROC AUC from 0.95 to 0.91 and F1 from 0.81 to 0.53, the largest drop.
-  Removing CO2 costs 0.03; removing EEG, EOG, airflow or ECG barely changes
-  ROC AUC, since each event also shows in other channels.
-- The spread over seeds reaches 0.26 F1 with 4 test patients, so these
-  numbers show that the pipeline and the ablations run end to end, not how
-  the model would do on real studies, where Fayyaz et al. (2023) measure how
-  much each modality adds. Run with ``--root`` on NSRR data for that.
+- Every set separates the windows almost perfectly (ROC AUC 0.94 to 1.00):
+  airflow alone reaches 1.00, the full montage 0.99 and the SpO2 + ECG
+  wearable set 0.98, with SpO2 alone (0.94) and ECG alone (0.95) slightly
+  behind. The mock CHAT events are easy to see, so the sets cannot be
+  ranked from these numbers.
+- The full-montage model leans on CO2: removing it at test time lowers ROC
+  AUC from 0.99 to 0.78 and F1 from 0.90 to 0.52. Removing any other
+  modality changes ROC AUC by 0.01 or less.
+- These numbers show that the pipeline and the ablations run end to end,
+  and reflect how the mock studies were generated, not physiology. With 4
+  test patients the spread over seeds reaches 0.17 F1. Fayyaz et al.
+  (2023) measure how much each modality adds on real studies; run with
+  ``--root`` on NSRR data for that.
 """
 
 from modality_ablation import main

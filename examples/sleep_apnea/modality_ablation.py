@@ -18,7 +18,10 @@ Two ablations, each trained and tested with several seeds:
 
 For a seed, every setting splits the same patients 60/20/20 into train,
 validation and test, and keeps the weights of the epoch with the best
-validation ROC AUC. Without ``--root``, the synthetic studies of
+validation ROC AUC. Every setting requires all modalities
+(``require_modalities``), so a study that lacks one is left out of every
+setting rather than filled with zeros; the script prints how many patients
+remain. Without ``--root``, the synthetic studies of
 ``make_mock_apnea_data.py`` (20 patients per dataset, 10 minute studies) are
 written to ``out_ablation/`` first if they are missing.
 """
@@ -32,6 +35,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from apnea_common import (
+    DATASETS,
     AblatedLoader,
     RunConfig,
     ablation_fill,
@@ -136,6 +140,35 @@ def train(config: RunConfig, args: argparse.Namespace) -> tuple:
     return task, train_set, trainer, make_loader(test_set, config)
 
 
+def report_kept_patients(dataset: str, root: str, args: argparse.Namespace) -> None:
+    """Print how many patients keep a study with every modality.
+
+    The task logs a warning for each study it leaves out. Building the
+    all-modality windows here also fills the cache the first setting reads.
+
+    Args:
+        dataset: ``"nch"`` or ``"chat"``.
+        root: Dataset root.
+        args: Command-line options (cache folder, minimum AHI).
+    """
+    config = RunConfig(
+        dataset=dataset,
+        root=root,
+        cache_dir=args.cache_dir,
+        modalities=FEATURE_SETS["all"],
+        min_ahi=args.min_ahi,
+        require_modalities=FEATURE_SETS["all"],
+    )
+    base = DATASETS[dataset](root=root, cache_dir=args.cache_dir)
+    samples = base.set_task(config.task())
+    kept, total = len(samples.patient_to_index), len(base.unique_patient_ids)
+    print(
+        f"{kept} of {total} patients have a study with every modality"
+        + (" and a high enough AHI" if args.min_ahi is not None else "")
+        + "; every setting uses only those studies."
+    )
+
+
 def run_ablations(dataset: str, args: argparse.Namespace) -> list[dict]:
     """Run both ablations on one dataset.
 
@@ -147,19 +180,21 @@ def run_ablations(dataset: str, args: argparse.Namespace) -> list[dict]:
         One row per setting and seed, with the test scores.
     """
     root = args.root or str(MOCK_DIR / "raw" / MOCK_FOLDERS[dataset])
+    report_kept_patients(dataset, root, args)
     rows = []
     for setting, modalities in FEATURE_SETS.items():
         for seed in args.seeds:
-            # fill_missing keeps studies that lack a channel (one mock study
-            # has no CO2) in every setting, so all settings split the same
-            # patients.
+            # Every setting requires all modalities, so a study that lacks
+            # one (one mock study has no CO2) is left out of every setting
+            # and all settings split the same patients, with no channel
+            # filled with zeros.
             config = RunConfig(
                 dataset=dataset,
                 root=root,
                 cache_dir=args.cache_dir,
                 modalities=modalities,
                 min_ahi=args.min_ahi,
-                fill_missing=True,
+                require_modalities=FEATURE_SETS["all"],
                 split=SPLIT,
                 seed=seed,
                 batch_size=args.batch_size,
