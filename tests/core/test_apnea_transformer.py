@@ -195,9 +195,10 @@ class TestApneaTransformerEncoder(_SeededTestCase):
                 ({"feedforward_dim": False}, "feedforward_dim"),
                 ({"num_patches": 0}, "num_patches"),
                 ({"dropout": float("nan")}, "dropout"),
-                ({"use_positional_embedding": 1}, "boolean"),
             ],
         )
+        with self.assertRaisesRegex(TypeError, "boolean"):
+            ApneaTransformerEncoder(use_positional_embedding=1)
 
     def test_invalid_input_shapes(self):
         model = ApneaTransformerEncoder()
@@ -426,8 +427,9 @@ class TestApneaTransformer(_SeededTestCase):
         with self._dataset(3) as dataset:
             with self.assertRaisesRegex(ValueError, "num_channels"):
                 ApneaTransformer(dataset, num_channels=7)
+            with self.assertRaisesRegex(TypeError, "normalize_input"):
+                ApneaTransformer(dataset, normalize_input=1)
             for kwargs, message in (
-                ({"normalize_input": 1}, "normalize_input"),
                 ({"max_normalization_windows": 0}, "max_normalization_windows"),
                 ({"max_normalization_windows": True}, "max_normalization_windows"),
             ):

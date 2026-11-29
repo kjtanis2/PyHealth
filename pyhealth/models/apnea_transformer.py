@@ -125,6 +125,11 @@ class PatchEmbedding(nn.Module):
     Raises:
         ValueError: If any argument is not a positive integer or
             ``signal_length`` is not divisible by ``num_patches``.
+
+    Example:
+        >>> embed = PatchEmbedding(num_channels=3, signal_length=1920, num_patches=30)
+        >>> embed(torch.zeros(2, 3, 1920)).shape  # 30 patches of 64 samples
+        torch.Size([2, 30, 32])
     """
 
     def __init__(
@@ -196,9 +201,14 @@ class ApneaTransformerEncoder(nn.Module):
 
     Raises:
         ValueError: If any dimension or count is not a positive integer,
-            ``embedding_dim`` is not divisible by ``num_heads``,
-            ``dropout`` is not a probability, or
-            ``use_positional_embedding`` is not a boolean.
+            ``embedding_dim`` is not divisible by ``num_heads``, or
+            ``dropout`` is not a probability.
+        TypeError: If ``use_positional_embedding`` is not a boolean.
+
+    Example:
+        >>> encoder = ApneaTransformerEncoder(embedding_dim=32, num_layers=2)
+        >>> encoder(torch.zeros(2, 30, 32)).shape
+        torch.Size([2, 30, 32])
     """
 
     def __init__(
@@ -231,7 +241,7 @@ class ApneaTransformerEncoder(nn.Module):
         ):
             raise ValueError(f"dropout must be in [0, 1], got {dropout!r}.")
         if not isinstance(use_positional_embedding, bool):
-            raise ValueError("use_positional_embedding must be a boolean.")
+            raise TypeError("use_positional_embedding must be a boolean.")
 
         self.num_patches = num_patches
         self.embedding_dim = embedding_dim
@@ -301,6 +311,11 @@ class ApneaClassificationHead(nn.Module):
     Raises:
         ValueError: If any dimension is not a positive integer or
             ``dropout`` is not a probability.
+
+    Example:
+        >>> head = ApneaClassificationHead(num_patches=30, embedding_dim=32)
+        >>> head(torch.zeros(2, 30, 32)).shape  # one logit per window
+        torch.Size([2, 1])
     """
 
     def __init__(
@@ -389,8 +404,11 @@ class ApneaTransformer(BaseModel):
         ValueError: If the dataset processors or architecture settings are
             incompatible, the dataset is empty, or its windows do not have
             ``num_channels`` channels.
+        TypeError: If ``normalize_input`` or ``use_positional_embedding`` is
+            not a boolean.
 
     Example:
+        >>> from pyhealth.tasks import SleepApneaDetection
         >>> task = SleepApneaDetection(modalities=["spo2", "ecg"])
         >>> samples = dataset.set_task(task)  # doctest: +SKIP
         >>> train, val, test = split_by_patient(  # doctest: +SKIP
@@ -427,7 +445,7 @@ class ApneaTransformer(BaseModel):
                 "ApneaTransformer requires one binary output named 'label'."
             )
         if not isinstance(normalize_input, bool):
-            raise ValueError("normalize_input must be a boolean.")
+            raise TypeError("normalize_input must be a boolean.")
         if max_normalization_windows is not None and (
             isinstance(max_normalization_windows, bool)
             or not isinstance(max_normalization_windows, int)

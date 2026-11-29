@@ -63,6 +63,14 @@ class SignalAblation:
     Raises:
         ValueError: If ``modalities`` is empty, repeats a name, or names a
             modality the task does not output.
+
+    Example:
+        >>> task = SleepApneaDetection(modalities=["spo2", "ecg"])
+        >>> ablation = DropModalities(task, ["ecg"])  # a SignalAblation subclass
+        >>> isinstance(ablation, SignalAblation), ablation.modalities
+        (True, ['ecg'])
+        >>> ablation(torch.ones(3, 1920))[1:].abs().sum().item()  # both ECG channels
+        0.0
     """
 
     def __init__(self, task: SleepApneaDetection, modalities: Sequence[str]) -> None:
