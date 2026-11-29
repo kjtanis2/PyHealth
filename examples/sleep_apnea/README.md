@@ -77,6 +77,14 @@ The default model takes seven channels. For samples produced with
 `SleepApneaDetection(modalities=["ecg", "spo2"])`, pass `num_channels=3`.
 Both configurations use 1,920 samples per channel by default.
 
+The model standardizes each channel before the patch projection, because the
+task keeps channels in their own units (EEG in µV, SpO2 near 97%, R-R intervals
+near 0.6 s). The mean and standard deviation of each channel are computed from
+the dataset the model is built from, so build it from the training split; they
+are saved in the checkpoint with the weights. `max_normalization_windows`
+(default 10,000) caps how many evenly spaced windows are read for this, and
+`normalize_input=False` turns it off.
+
 Run the 22 model tests and the two CPU synthetic overfitting demonstrations
 from the repository root. These commands use synthetic signals and do not
 require CHAT data or the mock EDF files above.
